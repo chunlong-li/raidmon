@@ -1,0 +1,1908 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RAID 监控 · LSI MegaRAID</title>
+<style>
+  :root{
+    --bg:#0e1319; --bg2:#131a23; --card:#161e28; --card2:#1b2530;
+    --line:#243040; --txt:#e6edf5; --dim:#8b9bb0; --dim2:#65758a;
+    --ok:#3fb950; --warn:#d29922; --crit:#f85149; --info:#58a6ff; --accent:#2f81f7;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:radial-gradient(1200px 600px at 10% -10%,#1a2634 0%,transparent 60%),var(--bg);
+    color:var(--txt); font:14px/1.55 -apple-system,"Segoe UI",system-ui,"Microsoft YaHei","PingFang SC",sans-serif;
+    min-height:100vh; padding:22px 20px 40px;
+  }
+  a{color:var(--info)}
+  .wrap{max-width:1360px;margin:0 auto}
+  header{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:18px}
+  .logo{width:40px;height:40px;border-radius:11px;background:linear-gradient(135deg,#1f6feb,#0d3d8c);
+        display:flex;align-items:center;justify-content:center;font-size:20px;flex:none;box-shadow:0 4px 14px #0b2a5e66}
+  h1{font-size:19px;margin:0;letter-spacing:.3px}
+  .sub{color:var(--dim);font-size:12.5px;margin-top:2px}
+  .sub b{color:#c8d6e5;font-weight:600}
+  .head-right{margin-left:auto;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .upd{color:var(--dim);font-size:12.5px}
+  #updDot{display:none;width:7px;height:7px;border-radius:50%;background:var(--crit);margin-left:7px;
+     vertical-align:middle;box-shadow:0 0 0 3px #f8514922}
+  #updDot.on{display:inline-block}
+  button{
+    background:var(--card2);color:var(--txt);border:1px solid var(--line);border-radius:9px;
+    padding:7px 13px;font-size:13px;cursor:pointer;transition:.15s;font-family:inherit
+  }
+  button:hover{border-color:#3a4a60;background:#22303f}
+  button.primary{background:#1f6feb;border-color:#1f6feb}
+  button.primary:hover{background:#2f81f7}
+  button:disabled{opacity:.5;cursor:default}
+
+  .banner{border-radius:12px;padding:13px 16px;margin-bottom:16px;display:flex;gap:12px;align-items:flex-start;
+          border:1px solid var(--line);background:var(--card)}
+  .banner.ok{border-color:#1d4429;background:linear-gradient(90deg,#10251a,#131a23)}
+  .banner.warn{border-color:#4a3a12;background:linear-gradient(90deg,#241d0c,#161e28)}
+  .banner.crit{border-color:#5a1f1c;background:linear-gradient(90deg,#2a1210,#161e28)}
+  .banner .dot{width:10px;height:10px;border-radius:50%;margin-top:6px;flex:none}
+  .banner .ttl{font-weight:600;font-size:14.5px}
+  .banner ul{margin:6px 0 0;padding-left:18px;color:#cdd9e6;font-size:13px}
+  .banner ul li{margin:2px 0}
+  .banner .where{color:var(--dim);margin-right:6px}
+
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-bottom:18px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:15px 16px}
+  .card h2{font-size:12.5px;text-transform:uppercase;letter-spacing:.9px;color:var(--dim);margin:0 0 12px;font-weight:600}
+  .kv{display:grid;grid-template-columns:auto 1fr;gap:5px 14px;font-size:13px}
+  .kv .k{color:var(--dim)}
+  .kv .v{text-align:right;overflow-wrap:anywhere}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px}
+  .big{font-size:26px;font-weight:650;line-height:1.2}
+  .rowstat{display:flex;gap:18px;align-items:baseline;flex-wrap:wrap}
+  .tag{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:20px;font-size:12px;border:1px solid transparent}
+  .t-ok{color:var(--ok);background:#0f2a18;border-color:#1d4429}
+  .t-warn{color:var(--warn);background:#2a220c;border-color:#4a3a12}
+  .t-crit{color:var(--crit);background:#2a1210;border-color:#5a1f1c}
+  .t-info{color:var(--info);background:#0d2136;border-color:#1b3a5c}
+  .t-dim{color:var(--dim);background:#1a222c;border-color:var(--line)}
+
+  section{margin-bottom:20px}
+  .sechead{display:flex;align-items:center;gap:10px;margin:0 0 10px;flex-wrap:wrap}
+  .sechead h3{font-size:15px;margin:0;font-weight:600}
+  .sechead .cnt{color:var(--dim);font-size:12.5px}
+  .sechead .tools{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+
+  .tblwrap{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:auto}
+  table{width:100%;border-collapse:collapse;font-size:13px;min-width:820px}
+  th,td{padding:9px 12px;text-align:left;border-bottom:1px solid #1e2833;white-space:nowrap}
+  th{color:var(--dim);font-weight:600;font-size:12px;text-transform:none;background:#141c25;position:sticky;top:0}
+  tr:last-child td{border-bottom:none}
+  tbody tr:hover{background:#1a2430}
+  tbody tr.clickable{cursor:pointer}
+  td.num{text-align:right;font-variant-numeric:tabular-nums}
+  .temp-ok{color:#7ec889}.temp-warn{color:var(--warn)}.temp-crit{color:var(--crit);font-weight:600}
+  .err{color:var(--crit);font-weight:600}
+  .empty{padding:26px;text-align:center;color:var(--dim)}
+
+  .chips{display:flex;gap:6px;flex-wrap:wrap}
+  .chip{padding:5px 11px;border-radius:20px;border:1px solid var(--line);background:#141c25;color:var(--dim);
+        font-size:12.5px;cursor:pointer;user-select:none}
+  .chip:hover{color:var(--txt);border-color:#3a4a60}
+  .chip.on{background:#1f6feb22;border-color:#1f6feb88;color:#9dc6ff}
+
+  .events{background:var(--card);border:1px solid var(--line);border-radius:14px;max-height:520px;overflow:auto}
+  .ev{display:grid;grid-template-columns:132px 62px 1fr;gap:10px;padding:8px 14px;border-bottom:1px solid #1b242f;
+      font-size:13px;align-items:start}
+  .ev:last-child{border-bottom:none}
+  .ev .t{color:var(--dim);font-size:12px}
+  .ev .lvl{font-size:11.5px;text-align:center;padding:1px 0;border-radius:5px}
+  .ev .d{overflow-wrap:anywhere}
+  .ev.fatal{background:#2a1210}
+  .ev .data{color:var(--dim2);font-size:11.5px;margin-top:2px;display:none}
+  .ev.open .data{display:block}
+  .lvl-fatal{color:#fff;background:#a32017}
+  .lvl-crit{color:#ff9d97;background:#3a1512}
+  .lvl-warn{color:#e3b341;background:#2b220e}
+  .lvl-info{color:var(--dim);background:#1a222c}
+
+  footer{color:var(--dim2);font-size:12px;margin-top:26px;display:flex;gap:14px;flex-wrap:wrap}
+  footer .sep{color:#2c3947}
+
+  /* 设置弹窗 */
+  .modal{position:fixed;left:50%;top:50%;transform:translate(-50%,-46%) scale(.98);width:min(760px,94vw);
+     max-height:88vh;overflow:auto;background:#121a23;border:1px solid var(--line);border-radius:16px;z-index:55;
+     opacity:0;pointer-events:none;transition:.18s;box-shadow:0 24px 60px #00000066}
+  .modal.on{opacity:1;pointer-events:auto;transform:translate(-50%,-50%) scale(1)}
+  .modal .mh{position:sticky;top:0;background:#121a23;padding:16px 20px;border-bottom:1px solid var(--line);
+     display:flex;align-items:center;gap:10px;z-index:2}
+  .modal .mh h4{margin:0;font-size:15px}
+  .modal .mh .close{margin-left:auto}
+  .modal .mb{padding:6px 20px 22px}
+  .fld{margin:12px 0}
+  .fld label{display:block;font-size:12.5px;color:var(--dim);margin-bottom:6px}
+  .fld input[type=text],.fld input[type=password],.fld input[type=number],.fld select,.fld textarea{
+     width:100%;background:#0d141b;border:1px solid var(--line);color:var(--txt);border-radius:8px;
+     padding:8px 10px;font-size:13px;font-family:inherit}
+  .fld input:focus,.fld select:focus,.fld textarea:focus{outline:none;border-color:#2f81f7}
+  .fld .hint{color:var(--dim2);font-size:11.5px;margin-top:5px}
+  .fld2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .chk{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--txt);margin:8px 0}
+  .chk input{width:15px;height:15px;accent-color:#2f81f7}
+  .sect{color:var(--dim);font-size:11.5px;letter-spacing:.9px;text-transform:uppercase;margin:20px 0 4px;
+     border-top:1px solid #1e2833;padding-top:14px}
+  .sect:first-child{border-top:none;padding-top:0}
+  .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px;align-items:center}
+  .res{margin-top:12px;font-size:12.5px;white-space:pre-wrap;overflow-wrap:anywhere}
+  .res .ok{color:var(--ok)}.res .bad{color:var(--crit)}
+  .notes{background:#0d141b;border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:12px;
+     color:#b9c7d6;white-space:pre-wrap;max-height:180px;overflow:auto;margin-top:8px;display:none}
+  .notes.on{display:block}
+  @media (max-width:640px){ .fld2{grid-template-columns:1fr} }
+
+  .danger{background:#3a1512;border-color:#5a1f1c;color:#ff9d97}
+  .danger:hover{background:#4a1a16;border-color:#7a2a25}
+  .maint-tag{font-size:11.5px;color:var(--warn);border:1px solid #4a3a12;background:#2a220c;
+     padding:1px 7px;border-radius:20px;margin-left:6px}
+  .actbar{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 6px}
+  .auditrow{font-size:12px;color:var(--dim);padding:3px 0;border-bottom:1px dashed #1e2833}
+  .auditrow b{color:#c8d6e5;font-weight:600}
+  .mountrow{display:flex;gap:8px;align-items:center;font-size:12.5px;padding:4px 0;border-bottom:1px dashed #1e2833}
+  .mountrow code{color:#9dc6ff}
+  .mountrow .why{color:var(--dim2);font-size:11.5px}
+
+  /* 右侧详情抽屉 */
+  .mask{position:fixed;inset:0;background:#00000066;backdrop-filter:blur(2px);opacity:0;pointer-events:none;transition:.18s;z-index:40}
+  .mask.on{opacity:1;pointer-events:auto}
+  .drawer{position:fixed;top:0;right:0;height:100vh;width:min(430px,94vw);background:#121a23;border-left:1px solid var(--line);
+     transform:translateX(102%);transition:.22s ease;z-index:50;display:flex;flex-direction:column}
+  .drawer.on{transform:none}
+  .drawer .dh{padding:16px 18px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px}
+  .drawer .dh h4{margin:0;font-size:15px}
+  .drawer .dh button{margin-left:auto}
+  .drawer .db{padding:8px 18px 24px;overflow:auto}
+  .drawer .grp{color:var(--dim);font-size:11.5px;letter-spacing:.8px;text-transform:uppercase;margin:16px 0 8px}
+  .toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(20px);background:#22303f;
+     border:1px solid var(--line);color:var(--txt);padding:9px 16px;border-radius:10px;font-size:13px;opacity:0;
+     transition:.2s;z-index:60;pointer-events:none}
+  .toast.on{opacity:1;transform:translateX(-50%)}
+  @media (max-width:640px){
+    body{padding:14px 10px 30px}
+    .ev{grid-template-columns:100px 54px 1fr;padding:7px 10px}
+    .big{font-size:22px}
+  }
+
+/* ===== 赞助作者 ===== */
+/* 赞助作者 · 原生静态站版（无 Vue / Element Plus 依赖）
+   可按需覆盖 :root 里的 --sp-* 变量；默认支持 data-theme="dark" 和系统深色。 */
+:root {
+  --sp-bg: #fffdf8;
+  --sp-bg-soft: #f6f1e8;
+  --sp-text: #1c1915;
+  --sp-text-2: #5e574c;
+  --sp-text-3: #8b8276;
+  --sp-line: rgba(30, 25, 18, 0.12);
+  --sp-line-strong: rgba(30, 25, 18, 0.22);
+  --sp-brand: #a63c2c;
+  --sp-serif: "Songti SC", "Noto Serif SC", "Source Han Serif SC", Georgia, serif;
+  --sp-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --sp-fab-bg: linear-gradient(180deg, #fdf6e3, #f0ddb4);
+  --sp-fab-border: rgba(160, 120, 50, 0.45);
+  --sp-fab-color: #75541c;
+  --sp-fab-icon: #a9762a;
+  --sp-fab-shadow: 0 12px 28px -16px rgba(120, 85, 20, 0.55);
+}
+
+[data-theme="dark"] {
+  --sp-bg: #191b1e;
+  --sp-bg-soft: #22252a;
+  --sp-text: #f0ece5;
+  --sp-text-2: #b9b2a6;
+  --sp-text-3: #8d867a;
+  --sp-line: rgba(255, 255, 255, 0.1);
+  --sp-line-strong: rgba(255, 255, 255, 0.2);
+  --sp-brand: #d98d7d;
+  --sp-fab-bg: linear-gradient(180deg, #2b2417, #211c12);
+  --sp-fab-border: rgba(200, 165, 95, 0.42);
+  --sp-fab-color: #e8cd93;
+  --sp-fab-icon: #d9b56a;
+  --sp-fab-shadow: 0 12px 28px -16px rgba(0, 0, 0, 0.8);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --sp-bg: #191b1e;
+    --sp-bg-soft: #22252a;
+    --sp-text: #f0ece5;
+    --sp-text-2: #b9b2a6;
+    --sp-text-3: #8d867a;
+    --sp-line: rgba(255, 255, 255, 0.1);
+    --sp-line-strong: rgba(255, 255, 255, 0.2);
+    --sp-brand: #d98d7d;
+    --sp-fab-bg: linear-gradient(180deg, #2b2417, #211c12);
+    --sp-fab-border: rgba(200, 165, 95, 0.42);
+    --sp-fab-color: #e8cd93;
+    --sp-fab-icon: #d9b56a;
+    --sp-fab-shadow: 0 12px 28px -16px rgba(0, 0, 0, 0.8);
+  }
+}
+
+/* 本面板表格很密：按钮略下移，避免压住阵列表格右侧的「取消阵列」按钮 */
+.sponsor-fab { top: 62%; }
+
+.sponsor-fab,
+.sponsor-modal,
+.sponsor-modal * {
+  box-sizing: border-box;
+}
+
+.sponsor-fab {
+  position: fixed;
+  right: 12px;
+  top: 50%;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  min-width: 48px;
+  padding: 13px 10px;
+  border: 1px solid var(--sp-fab-border);
+  border-radius: 14px;
+  background: var(--sp-fab-bg);
+  color: var(--sp-fab-color);
+  box-shadow: var(--sp-fab-shadow);
+  cursor: pointer;
+  transform: translateY(-50%);
+  font-family: var(--sp-sans);
+  transition: transform 0.2s, box-shadow 0.2s, background 0.2s;
+}
+
+.sponsor-fab:hover {
+  transform: translateY(-50%) translateX(-2px);
+  box-shadow: 0 16px 32px -16px rgba(120, 85, 20, 0.65);
+}
+
+.sponsor-fab-icon {
+  display: flex;
+  color: var(--sp-fab-icon);
+}
+
+.sponsor-fab-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.3;
+  letter-spacing: 0.06em;
+}
+
+.sponsor-fab-text i {
+  font-style: normal;
+}
+
+@media (max-width: 1239px) {
+  .sponsor-fab {
+    top: auto;
+    right: 14px;
+    bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+    flex-direction: row;
+    width: 48px;
+    height: 48px;
+    min-width: 0;
+    padding: 0;
+    gap: 0;
+    border-radius: 50%;
+    transform: none;
+  }
+
+  .sponsor-fab:hover {
+    transform: translateY(-2px);
+  }
+
+  .sponsor-fab-text {
+    display: none;
+  }
+}
+
+.sponsor-modal {
+  width: min(92vw, 440px);
+  max-height: min(92vh, 780px);
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--sp-line);
+  border-radius: 22px;
+  background: var(--sp-bg);
+  color: var(--sp-text);
+  box-shadow: 0 50px 120px -30px rgba(0, 0, 0, 0.65);
+  font-family: var(--sp-sans);
+}
+
+.sponsor-modal::backdrop {
+  background: rgba(18, 15, 10, 0.55);
+  backdrop-filter: blur(5px);
+}
+
+.sponsor-modal-close-form {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  margin: 0;
+}
+
+.sponsor-modal-close {
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 50%;
+  background: var(--sp-bg-soft);
+  color: var(--sp-text-2);
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s;
+}
+
+.sponsor-modal-close:hover {
+  background: var(--sp-text);
+  color: var(--sp-bg);
+}
+
+.sponsor-modal-close:focus-visible {
+  outline: 2px solid var(--sp-line-strong);
+  outline-offset: 2px;
+}
+
+.sponsor-modal-head {
+  padding: 28px 26px 0;
+}
+
+.sponsor-kicker {
+  margin: 0 0 10px;
+  color: var(--sp-brand);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+}
+
+.sponsor-modal-head h2 {
+  margin: 0 0 8px;
+  font-family: var(--sp-serif);
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.sponsor-modal-head p:last-child {
+  margin: 0;
+  color: var(--sp-text-2);
+  font-size: 13.2px;
+  line-height: 1.75;
+}
+
+.sponsor-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin: 20px 26px 0;
+  padding: 4px;
+  border: 1px solid var(--sp-line);
+  border-radius: 12px;
+  background: var(--sp-bg-soft);
+}
+
+.sponsor-tab {
+  height: 36px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--sp-text-2);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s, box-shadow 0.2s;
+}
+
+.sponsor-tab.is-active {
+  background: var(--sp-bg);
+  color: var(--sp-text);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+.sponsor-panels {
+  padding: 18px 26px 0;
+}
+
+.sponsor-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  min-height: 366px;
+}
+
+.sponsor-panel[hidden] {
+  display: none;
+}
+
+.sponsor-qr {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  padding: 10px;
+  border: 1px solid var(--sp-line);
+  border-radius: 14px;
+  background: #ffffff;
+}
+
+.sponsor-qr img {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 318px;
+  border-radius: 6px;
+}
+
+.sponsor-tip {
+  margin: 0;
+  color: var(--sp-text-2);
+  font-size: 13px;
+  text-align: center;
+}
+
+.sponsor-foot {
+  margin: 0;
+  padding: 15px 26px 20px;
+  border-top: 1px solid var(--sp-line);
+  color: var(--sp-text-3);
+  font-size: 11.5px;
+  text-align: center;
+}
+
+/* 可选：页脚/关于页的文本入口 */
+.sponsor-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-family: inherit;
+  font-size: inherit;
+  text-align: left;
+  cursor: pointer;
+  opacity: 0.82;
+}
+
+.sponsor-link:hover {
+  opacity: 1;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+body.sponsor-open {
+  overflow: hidden;
+}
+
+@media print {
+  .sponsor-fab,
+  .sponsor-modal,
+  .sponsor-link {
+    display: none !important;
+  }
+
+  body.sponsor-open {
+    overflow: visible;
+  }
+}
+
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo">▤</div>
+    <div>
+      <h1>RAID 监控 <span id="hdrModel" class="sub" style="font-weight:400"></span></h1>
+      <div class="sub" id="hdrSub">正在读取…</div>
+    </div>
+    <div class="head-right">
+      <span class="upd" id="upd">—</span>
+      <button id="btnSettings">设置<span id="updDot" title=""></span></button>
+      <button class="primary" id="btnRefresh">刷新</button>
+    </div>
+  </header>
+
+  <div id="banner"></div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>控制器</h2>
+      <div id="ctlCard" class="kv"><div class="k">读取中…</div></div>
+    </div>
+    <div class="card">
+      <h2>电池 / 掉电保护</h2>
+      <div id="bbuCard" class="kv"><div class="k">读取中…</div></div>
+    </div>
+    <div class="card">
+      <h2>存储概览</h2>
+      <div id="sumCard"><div class="k">读取中…</div></div>
+    </div>
+  </div>
+
+  <section>
+    <div class="sechead">
+      <h3>虚拟磁盘</h3><span class="cnt" id="vdCnt"></span>
+      <span style="margin-left:auto;display:flex;gap:6px">
+        <button id="btnCC">一致性校验…</button>
+        <button id="btnExpBin">导出配置</button>
+        <button id="btnExpTxt">导出摘要</button>
+        <button id="btnCreateVd">组建阵列…</button>
+      </span>
+      <div class="tools">
+        <button data-export="showall">导出控制器详情</button>
+      </div>
+    </div>
+    <div class="tblwrap"><table id="vdTable"><thead><tr>
+      <th>DG/VD</th><th>RAID</th><th>状态</th><th>容量</th><th>缓存策略</th><th>一致性</th><th>名称</th><th>操作</th>
+    </tr></thead><tbody></tbody></table></div>
+  </section>
+
+  <section>
+    <div class="sechead">
+      <h3>物理硬盘</h3><span class="cnt" id="pdCnt"></span>
+      <div class="tools">
+        <button data-export="pdall">导出硬盘详情</button>
+      </div>
+    </div>
+    <div class="tblwrap"><table id="pdTable"><thead><tr>
+      <th>槽位</th><th>状态</th><th>容量</th><th>型号</th><th>序列号</th><th>温度</th>
+      <th class="num">介质错</th><th class="num">其他错</th><th class="num">预测故障</th>
+      <th class="num">通电(h)</th><th class="num">重映射</th><th>链路</th>
+    </tr></thead><tbody></tbody></table></div>
+  </section>
+
+  <section>
+    <div class="sechead">
+      <h3>阵列卡事件日志</h3><span class="cnt" id="evCnt"></span>
+      <div class="tools">
+        <button data-export="events">导出最近日志</button>
+        <button data-export="events-all">导出全部日志</button>
+        <button data-export="termlog">固件终端日志</button>
+        <button data-export="report">导出诊断报告</button>
+      </div>
+    </div>
+    <div class="sechead" style="margin-bottom:8px">
+      <div class="chips" id="evScope">
+        <div class="chip on" data-scope="recent">自上次关机</div>
+        <div class="chip" data-scope="all">全部历史</div>
+      </div>
+      <div class="chips" id="evLevel" style="margin-left:8px">
+        <div class="chip on" data-level="all">全部</div>
+        <div class="chip" data-level="warn">警告及以上</div>
+        <div class="chip" data-level="crit">错误及以上</div>
+        <div class="chip" data-level="fatal">仅严重</div>
+      </div>
+      <div class="chips" style="margin-left:8px">
+        <div class="chip" id="chipProgress">显示进度类</div>
+      </div>
+      <div class="chips" style="margin-left:8px">
+        <div class="chip on" data-lang="cn">中文</div>
+        <div class="chip" data-lang="en">原文</div>
+      </div>
+    </div>
+    <div class="events" id="events"><div class="empty">读取中…</div></div>
+  </section>
+
+  <footer>
+    <span>raidmon <span id="ver"></span></span><span class="sep">·</span>
+    <span>只读模式（仅 show / 查询，不写阵列卡）</span><span class="sep">·</span>
+    <span id="footCtl"></span>
+    <span class="sep">·</span><span id="footSmart"></span>
+    <span class="sep">·</span><span id="footNotify"></span>
+  </footer>
+</div>
+
+<div class="mask" id="mask"></div>
+<div class="modal" id="delModal" style="width:min(620px,92vw)">
+  <div class="mh"><h4>取消阵列</h4><button class="close" id="delClose">关闭</button></div>
+  <div class="mb">
+    <div id="delInfo" style="margin-bottom:8px"></div>
+    <div style="color:var(--crit)">⚠ 取消阵列不可逆：阵列结构会被删除。</div>
+    <label style="display:flex;gap:8px;align-items:center;margin:10px 0">
+      <input type="checkbox" id="delWipe">
+      <span>同时清除盘上数据（对成员盘启动初始化，后台清零，6TB 盘约数小时）</span>
+    </label>
+    <div class="hint" id="delHint"></div>
+    <div class="fld"><label>手输确认短语</label>
+      <input type="text" id="delConfirm" autocomplete="off" placeholder="按提示手输">
+      <div class="hint" id="delPhrase">—</div>
+    </div>
+    <div class="actions">
+      <button id="delDry">仅预检</button>
+      <button id="delGo" class="danger">确认取消</button>
+    </div>
+    <div class="res" id="delOut"></div>
+  </div>
+</div>
+<div class="modal" id="ccModal" style="width:min(680px,92vw)">
+  <div class="mh"><h4>一致性校验</h4><button class="close" id="ccClose">关闭</button></div>
+  <div class="mb">
+    <div class="hint" style="margin-bottom:8px">校验会读整个阵列、比对冗余数据，耗时可能几小时；期间性能会下降，但**不会丢数据**。</div>
+    <div id="ccList" style="border:1px solid var(--line);border-radius:8px;overflow:hidden"></div>
+    <div class="hint" id="ccHint">维护模式关闭时不能启动/停止。</div>
+  </div>
+</div>
+<div class="modal" id="vdModal" style="width:min(760px,94vw)">
+  <div class="mh"><h4>组建阵列</h4><button class="close" id="vdClose">关闭</button></div>
+  <div class="mb">
+    <div style="color:#e3b341;margin-bottom:8px">只在维护模式下可用；会写阵列卡配置并改变这些盘的使用状态。</div>
+    <div id="vdForeign" style="display:none;background:#1a1f27;border:1px solid #3d3420;border-radius:8px;padding:10px;margin-bottom:10px">
+      <div id="vdForeignText" style="color:#e3b341"></div>
+      <div style="display:flex;gap:8px;margin-top:8px;align-items:center">
+        <input id="vdForeignConfirm" type="text" placeholder="确定导入旧阵列" style="flex:1;background:#0d141b;border:1px solid var(--line);color:var(--txt);border-radius:8px;padding:6px 10px">
+        <button id="vdImport">导入旧阵列（推荐）</button>
+        <button id="vdClear" class="danger" style="display:none">清除外部配置</button>
+      </div>
+      <label style="display:flex;gap:8px;align-items:center;margin-top:8px;color:#cdd9e6">
+        <input type="checkbox" id="vdClearThenCreate">
+        <span>清除外部配置后，用这些盘组建新阵列（默认不勾选；勾选后这些盘会出现在下面的可选列表里）</span>
+      </label>
+      <div class="hint">导入＝直接复用盘上原来的阵列（不重建、不动数据）；清除＝只删盘上的旧阵列元数据，不动现有阵列，但旧阵列就找不回了。</div>
+    </div>
+    <div class="fld"><label>可用的未配置盘（只列「未配置可用」状态）</label>
+      <div id="vdDisks" style="border:1px solid var(--line);border-radius:8px;max-height:220px;overflow:auto"></div>
+    </div>
+    <div class="fld2">
+      <div class="fld"><label>RAID 级别</label><select id="vdLevel">
+        <option value="5">RAID5（3 块起）</option>
+        <option value="6">RAID6（4 块起）</option>
+        <option value="1">RAID1（2 块）</option>
+        <option value="0">RAID0（2 块起，无冗余）</option>
+        <option value="10">RAID10（4 块起，偶数）</option>
+      </select></div>
+      <div class="fld"><label>条带大小</label><select id="vdStrip">
+        <option value="256" selected>256 KB（默认）</option>
+        <option value="64">64 KB</option>
+        <option value="128">128 KB</option>
+        <option value="512">512 KB</option>
+        <option value="1024">1024 KB</option>
+      </select></div>
+    </div>
+    <div class="fld2">
+      <div class="fld"><label>写策略</label><select id="vdWp">
+        <option value="wb" selected>写回 WB（快，建议有电池）</option>
+        <option value="wt">写穿 WT（更保守）</option>
+      </select></div>
+      <div class="fld"><label>读策略</label><select id="vdRp">
+        <option value="nora" selected>不预读</option>
+        <option value="ra">预读 RA（顺序读多时快）</option>
+      </select></div>
+    </div>
+    <div class="fld"><label>可选：阵列名（≤15 位字母/数字/下划线）</label>
+      <input type="text" id="vdName" maxlength="15" placeholder="留空则不命名">
+    </div>
+    <div class="hint" id="vdPreview">选盘后会显示容量预估</div>
+    <div class="fld"><label>手输确认短语</label>
+      <input type="text" id="vdConfirm" placeholder="按下面提示手输" autocomplete="off">
+      <div class="hint" id="vdPhrase">—</div>
+    </div>
+    <div class="actions">
+      <button id="vdDry">仅预检</button>
+      <button id="vdGo" class="danger">确认组建</button>
+    </div>
+    <div class="res" id="vdOut"></div>
+  </div>
+</div>
+<div class="modal" id="cmdModal" style="width:min(560px,92vw)">
+  <div class="mh"><h4 id="cmdTitle">在宿主机执行</h4><button class="close" id="cmdClose">关闭</button></div>
+  <div class="mb">
+    <div class="res" id="cmdBody" style="color:#cdd9e6"></div>
+    <div class="fld"><label>命令</label><input type="text" id="cmdText" readonly></div>
+    <div class="actions"><button id="cmdCopy">复制命令</button></div>
+  </div>
+</div>
+<div class="modal" id="confirmModal" style="width:min(520px,92vw)">
+  <div class="mh"><h4 id="cfTitle">确认操作</h4><button class="close" id="cfClose">取消</button></div>
+  <div class="mb">
+    <div id="cfBody" class="res" style="color:#cdd9e6"></div>
+    <div class="fld"><label>请手输确认短语</label><input type="text" id="cfInput" autocomplete="off" spellcheck="false">
+      <div class="hint">精确输入 <code id="cfPhrase"></code> 才能执行</div></div>
+    <div class="actions"><button class="danger" id="cfOK">确认执行</button><span class="res" id="cfRes"></span></div>
+  </div>
+</div>
+<div class="modal" id="settingsModal">
+  <div class="mh"><h4>设置</h4><span class="sub" id="settingsPath" style="font-size:11.5px"></span><button class="close" id="btnSettingsClose">关闭</button></div>
+  <div class="mb">
+    <div class="sect">版本与在线更新</div>
+    <div class="fld2">
+      <div class="fld"><label>当前版本</label><input type="text" id="setVersion" disabled>
+        <div class="hint" id="lastUpdateHint"></div></div>
+      <div class="fld"><label>更新通道</label>
+        <select id="setChannel"><option value="stable">正式版</option><option value="beta">测试版</option></select></div>
+    </div>
+    <div class="fld"><label>更新源（latest.json 地址）</label>
+      <input type="text" id="setUpdateUrl" placeholder="https://zupu-update.lijiacore.com:4440/raidmon/latest.json">
+      <div class="hint">指向自建网关的 latest.json，留空则不检查更新；测试版自动用同目录的 beta/latest.json。
+        推荐用反代地址 <code>https://zupu-update.lijiacore.com:4440/raidmon/latest.json</code>；
+        同机部署也可以写 <code>http://127.0.0.1:18080/raidmon/latest.json</code>。</div>
+    </div>
+    <div class="actions">
+      <button id="btnCheckUpdate">检查更新</button>
+      <button class="primary" id="btnApplyUpdate" style="display:none">立即更新</button>
+      <span class="res" id="updateRes"></span>
+    </div>
+    <div class="notes" id="updateNotes"></div>
+
+    <div class="sect">告警推送</div>
+    <div class="fld2">
+      <div class="fld"><label>最低推送级别</label>
+        <select id="setMinLevel"><option value="warn">警告及以上</option><option value="crit">仅错误</option></select></div>
+      <div class="fld"><label>同一告警冷却（分钟）</label><input type="number" id="setCooldown" min="5" step="5"></div>
+    </div>
+    <div class="chk"><input type="checkbox" id="setOnRecovery"><label for="setOnRecovery" style="margin:0">告警恢复时也推送</label></div>
+    <div class="chk"><input type="checkbox" id="setOnFatal"><label for="setOnFatal" style="margin:0">出现新的 fatal 事件时推送</label></div>
+
+    <div class="fld2">
+      <div class="fld"><label>机器人类型</label>
+        <select id="setHookKind">
+          <option value="wecom">企业微信群机器人</option>
+          <option value="dingtalk">钉钉群机器人</option>
+          <option value="feishu">飞书群机器人</option>
+          <option value="generic">通用 HTTP（POST 纯文本）</option>
+        </select></div>
+      <div class="fld"><label>机器人 Webhook 地址</label><input type="text" id="setHookUrl" placeholder="https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=..."></div>
+    </div>
+    <div class="fld"><label>Server酱 SendKey（微信推送，可选）</label><input type="password" id="setSctKey" placeholder="SCT..."></div>
+
+    <div class="fld2">
+      <div class="fld"><label>SMTP 服务器</label><input type="text" id="setSmtpHost" placeholder="smtp.qq.com"></div>
+      <div class="fld"><label>端口</label><input type="number" id="setSmtpPort" placeholder="465"></div>
+    </div>
+    <div class="fld2">
+      <div class="fld"><label>邮箱账号</label><input type="text" id="setSmtpUser" placeholder="you@qq.com"></div>
+      <div class="fld"><label>授权码</label><input type="password" id="setSmtpPass" placeholder="邮箱授权码，不是登录密码"></div>
+    </div>
+    <div class="fld2">
+      <div class="fld"><label>发件人</label><input type="text" id="setSmtpFrom" placeholder="留空则用账号"></div>
+      <div class="fld"><label>收件人（逗号分隔）</label><input type="text" id="setSmtpTo" placeholder="you@qq.com"></div>
+    </div>
+    <div class="fld"><label>面板地址（告警消息里附带）</label>
+      <input type="text" id="setPanelUrl" placeholder="留空=自动用本机局域网 IP，或你访问面板时用的地址">
+      <div class="hint" id="panelUrlHint">留空时：优先用你最近打开面板的地址（含反代域名），否则用本机网卡自动探测的 IP:端口。</div>
+    </div>
+
+    <div class="sect">采样策略</div>
+    <div class="fld2">
+      <div class="fld"><label>页面打开时刷新间隔（秒）</label>
+        <input type="number" id="setPollPage" min="10" max="3600" step="10">
+        <div class="hint">默认 60。页面开着就按这个节奏采集。</div>
+      </div>
+      <div class="fld"><label>无页面但开告警推送时（秒）</label>
+        <input type="number" id="setPollNotify" min="30" max="7200" step="30">
+        <div class="hint">默认 600（10 分钟）。没开页面又没配任何推送通道时，<b>完全不采集</b>，盘可以休眠。</div>
+      </div>
+    </div>
+
+    <div class="sect">维护模式（写操作）</div>
+    <div class="chk"><input type="checkbox" id="setMaint">
+      <label for="setMaint" style="margin:0">开启维护模式（允许点灯定位 / 下线成员盘 / 卸载文件系统）</label></div>
+    <div class="hint" style="color:#e3b341">默认关闭；关闭时服务端会拒绝所有写操作。开启后每个动作仍需手输确认短语，并记入审计日志。</div>
+    <div class="fld"><label>挂载点（非系统盘可在维护模式下卸载）</label><div id="mountList" class="hint">读取中…</div></div>
+    <div class="fld"><label>最近操作记录（审计）</label><div id="auditList" class="hint">读取中…</div></div>
+
+    <div class="actions">
+      <button class="primary" id="btnSaveSettings">保存设置</button>
+      <button id="btnTestNotify">测试推送</button>
+      <span class="res" id="settingsRes"></span>
+    </div>
+  </div>
+</div>
+
+<aside class="drawer" id="drawer">
+  <div class="dh"><h4 id="dTitle">硬盘详情</h4><button id="dClose">关闭</button></div>
+  <div class="db" id="dBody"></div>
+</aside>
+<div class="toast" id="toast"></div>
+
+<!-- 赞助作者：右侧悬浮按钮 + 弹窗（首次打开自动弹一次，之后不再自动） -->
+<button class="sponsor-fab" id="sponsorFab" type="button" aria-haspopup="dialog" aria-controls="sponsorDialog" aria-label="赞助作者">
+  <span class="sponsor-fab-icon" aria-hidden="true">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8Z"/></svg>
+  </span>
+  <span class="sponsor-fab-text"><i>赞</i><i>助</i><i>作</i><i>者</i></span>
+</button>
+
+<dialog class="sponsor-modal" data-theme="dark" id="sponsorDialog" aria-labelledby="sponsorTitle" data-auto-open="true" data-storage-key="raidmon_sponsor_shown_v1">
+  <form method="dialog" class="sponsor-modal-close-form">
+    <button class="sponsor-modal-close" type="submit" aria-label="关闭赞助弹窗">✕</button>
+  </form>
+  <div class="sponsor-modal-head">
+    <p class="sponsor-kicker">SUPPORT THE AUTHOR</p>
+    <h2 id="sponsorTitle">赞助作者</h2>
+    <p>如果这个监控工具帮到了你，可以请作者喝杯咖啡。</p>
+  </div>
+  <div class="sponsor-tabs" role="tablist" aria-label="赞助方式">
+    <button class="sponsor-tab is-active" id="sponsorTabReward" type="button" role="tab" aria-selected="true" aria-controls="sponsorPanelReward" data-sponsor-tab="reward">赞助支持</button>
+    <button class="sponsor-tab" id="sponsorTabWechat" type="button" role="tab" aria-selected="false" aria-controls="sponsorPanelWechat" data-sponsor-tab="wechat">加我微信</button>
+  </div>
+  <div class="sponsor-panels">
+    <div class="sponsor-panel is-active" id="sponsorPanelReward" role="tabpanel" aria-labelledby="sponsorTabReward">
+      <div class="sponsor-qr">
+        <img src="/sponsor/reward-qr.png" width="700" height="954" alt="微信支付赞助收款码" loading="lazy" />
+      </div>
+      <p class="sponsor-tip">微信扫码赞助，金额随意，完全自愿；赞助不影响功能</p>
+    </div>
+    <div class="sponsor-panel" id="sponsorPanelWechat" role="tabpanel" aria-labelledby="sponsorTabWechat" hidden>
+      <div class="sponsor-qr">
+        <img src="/sponsor/wechat-qr.png" width="700" height="1039" alt="作者微信二维码" loading="lazy" />
+      </div>
+      <p class="sponsor-tip">扫码添加作者微信，交流反馈</p>
+    </div>
+  </div>
+  <p class="sponsor-foot">赞助完全自愿，不影响功能使用</p>
+</dialog>
+
+<script>
+const $ = s => document.querySelector(s);
+const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt !== undefined) e.textContent = txt; return e; };
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+let state = { snap: null, server: null, evScope: 'recent', evLevel: 'all', evProgress: false, evLang: 'cn', settings: null };
+
+function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('on'); clearTimeout(t._t); t._t=setTimeout(()=>t.classList.remove('on'),2200); }
+function levelCls(l){ return l==='crit'?'t-crit':l==='warn'?'t-warn':l==='ok'?'t-ok':l==='info'?'t-info':'t-dim'; }
+function tempCls(t){ return t>=60?'temp-crit':(t>=55?'temp-warn':(t>0?'temp-ok':'')); }
+function nz(v){ return (v===null||v===undefined||v==='')?'-':v; }
+
+// hardRefresh 强制后端重新采集并立即重绘（写操作后用）
+async function hardRefresh(){
+  try{
+    const r = await fetch('/api/refresh', {method:'POST'});
+    const j = await r.json();
+    if(j && j.ok && j.data){ state.snap = j.data; render(); return true; }
+  }catch(e){}
+  await loadStatus();
+  return false;
+}
+
+async function loadStatus(){
+  try{
+    const r = await fetch('/api/status', {cache:'no-store'});
+    const j = await r.json();
+    if(!j.ok) throw new Error(j.error || '读取失败');
+    state.snap = j.data; state.server = j.server;
+    render();
+  }catch(e){
+    toast('读取状态失败：'+e.message);
+    $('#upd').textContent = '读取失败';
+  }
+}
+
+function render(){
+  const s = state.snap, c = s.controller;
+  document.title = 'RAID 监控 · ' + (c.model||'MegaRAID');
+  $('#hdrModel').textContent = c.model ? '· ' + c.model : '';
+  $('#hdrSub').innerHTML = '序列号 <b>'+esc(nz(c.serial))+'</b> · 固件 <b>'+esc(nz(c.firmware))+'</b> · 驱动 <b>'
+      + esc(nz(c.driverName))+' '+esc(nz(c.driverVersion))+'</b>';
+  const lastRefresh = new Date(s.generated);
+  $('#upd').textContent = '更新于 ' + lastRefresh.toLocaleTimeString('zh-CN',{hour12:false})
+      + (state.server && state.server.cacheTTL ? ' · 每 '+state.server.cacheTTL+' 自动刷新' : '');
+  $('#ver').textContent = s.version || '';
+  if(state.server){ $('#footCtl').textContent = 'storcli: ' + state.server.storcli;
+    $('#footSmart').textContent = state.server.smartOn ? ('SMART: '+state.server.smartDev) : 'SMART: 关闭';
+    const upd = (state.server.updateAvail || {});
+    const dot = $('#updDot');
+    if (upd.available && upd.latest) {
+      dot.classList.add('on'); dot.title = '有新版本 v' + upd.latest + '，点「设置」更新';
+      $('#btnSettings').title = '有新版本 v' + upd.latest;
+    } else {
+      dot.classList.remove('on'); dot.title = ''; $('#btnSettings').title = '';
+    }
+    const nch = (state.server.notify || []);
+    $('#footNotify').textContent = nch.length ? ('通知: ' + nch.join(' / ')) : '通知: 未配置';
+  }
+
+  renderBanner(s);
+  renderController(c);
+  renderBBU(s.bbu);
+  renderSummary(s);
+  renderVDs(s.vds||[]);
+  renderPDs(s.pds||[]);
+  loadEvents();
+}
+
+function renderBanner(s){
+  const h = s.health || {level:'ok', issues:[], summary:''};
+  const b = $('#banner'); b.className = 'banner ' + (h.level==='crit'?'crit':h.level==='warn'?'warn':'ok');
+  const color = h.level==='crit'?'var(--crit)':h.level==='warn'?'var(--warn)':'var(--ok)';
+  let html = '<div class="dot" style="background:'+color+'"></div><div style="flex:1">';
+  html += '<div class="ttl" style="color:'+color+'">'+esc(h.summary||'')+'</div>';
+  const items = (h.issues||[]).filter(i=>i.level!=='info');
+  if(items.length){
+    html += '<ul>' + items.map(i=>'<li><span class="where">'+esc(i.where)+'</span>'+esc(i.text)+'</li>').join('') + '</ul>';
+  } else {
+    const infos = (h.issues||[]).filter(i=>i.level==='info');
+    if(infos.length) html += '<ul>' + infos.map(i=>'<li><span class="where">'+esc(i.where)+'</span>'+esc(i.text)+'</li>').join('') + '</ul>';
+  }
+  if((s.errors||[]).length){
+    html += '<ul>' + s.errors.map(e=>'<li style="color:#ff9d97">采集告警：'+esc(e)+'</li>').join('') + '</ul>';
+  }
+  html += '</div>';
+  b.innerHTML = html;
+}
+
+function renderController(c){
+  const rows = [
+    ['状态', '<span class="tag '+levelCls(c.status==='Optimal'?'ok':'crit')+'">'+esc(nz(c.status))+'</span>'],
+    ['ROC 温度', '<span class="'+tempCls(c.rocTemp)+'">'+esc(nz(c.rocTemp))+'°C</span>'],
+    ['固件版本', '<span class="mono">'+esc(nz(c.firmware))+'</span>'],
+    ['固件包', '<span class="mono">'+esc(nz(c.firmwareBuild))+'</span>'],
+    ['BIOS', '<span class="mono">'+esc(nz(c.bios))+'</span>'],
+    ['缓存', esc(nz(c.cacheMB))+' MB'],
+    ['缓存 ECC', '可纠正 '+esc(nz(c.memCorrectable))+' / 不可纠正 '+esc(nz(c.memUncorrectable))],
+    ['接口', esc(nz(c.hostInterface))+' → '+esc(nz(c.deviceInterface))],
+  ];
+  $('#ctlCard').innerHTML = rows.map(([k,v])=>'<div class="k">'+k+'</div><div class="v">'+v+'</div>').join('');
+}
+
+function renderBBU(b){
+  const box = $('#bbuCard');
+  if(!b || (!b.model && !b.state)){
+    box.innerHTML = '<div class="k">未检测到电池/超级电容</div>';
+    return;
+  }
+  const rows = [
+    ['型号', '<span class="mono">'+esc(b.model)+'</span>'],
+    ['状态', '<span class="tag '+levelCls(b.level)+'">'+esc(b.stateCn)+'</span> <span class="mono" style="color:var(--dim2)">'+esc(b.state)+'</span>'],
+    ['掉电保持', esc(b.retention)],
+    ['温度', '<span class="'+tempCls(b.temp)+'">'+esc(b.temp)+'°C</span>'],
+    ['下次学习', esc(b.nextLearn)],
+    ['生产日期', esc(b.mfgDate)],
+  ];
+  box.innerHTML = rows.map(([k,v])=>'<div class="k">'+k+'</div><div class="v">'+v+'</div>').join('');
+}
+
+function renderSummary(s){
+  const pds = s.pds||[], vds = s.vds||[];
+  const online = pds.filter(p=>p.state==='Onln').length;
+  const vd = vds[0];
+  let html = '<div class="rowstat">';
+  html += '<div><div class="big">'+pds.length+'</div><div class="k" style="font-size:12px;color:var(--dim)">物理硬盘</div></div>';
+  html += '<div><div class="big">'+vds.length+'</div><div class="k" style="font-size:12px;color:var(--dim)">虚拟磁盘</div></div>';
+  if(vd) html += '<div><div class="big">'+esc(vd.size)+'</div><div class="k" style="font-size:12px;color:var(--dim)">'+esc(vd.type)+' 容量</div></div>';
+  html += '</div><div class="kv" style="margin-top:12px">';
+  html += '<div class="k">在线盘</div><div class="v">'+online+' / '+pds.length+'</div>';
+  if(vd) html += '<div class="k">阵列状态</div><div class="v"><span class="tag '+levelCls(vd.level)+'">'+esc(vd.stateCn)+'</span></div>';
+  const enc = (s.enclosures||[]).find(e=>e.pds>0);
+  if(enc) html += '<div class="k">机框</div><div class="v">'+esc(enc.product)+' · '+enc.slots+' 槽位</div>';
+  html += '</div>';
+  $('#sumCard').innerHTML = html;
+}
+
+function renderVDs(vds){
+  $('#vdCnt').textContent = vds.length ? ('共 '+vds.length+' 个') : '';
+  const tb = $('#vdTable tbody');
+  if(!vds.length){ tb.innerHTML = '<tr><td colspan="8" class="empty">无虚拟磁盘</td></tr>'; return; }
+  tb.innerHTML = vds.map(v=>
+    '<tr><td class="mono">'+esc(v.id)+'</td><td>'+esc(v.type)+'</td>'
+    + '<td><span class="tag '+levelCls(v.level)+'">'+esc(v.stateCn)+'</span></td>'
+    + '<td class="mono">'+esc(v.size)+'</td>'
+    + '<td class="mono" title="storcli 原始策略串">'+esc(v.cache)+'</td>'
+    + '<td>'+esc(v.consist)+'</td><td>'+esc(v.name||'')+'</td>'
+    + '<td><button class="mini danger" data-delvd="'+esc(v.vd)+'" title="取消这个阵列">取消阵列…</button></td></tr>').join('');
+  tb.querySelectorAll('button[data-delvd]').forEach(b=>{
+    b.onclick = (e)=>{ e.stopPropagation(); openDeleteVD(+b.dataset.delvd); };
+  });
+}
+
+function renderPDs(pds){
+  $('#pdCnt').textContent = pds.length ? ('共 '+pds.length+' 块 · 点击行看详情') : '';
+  const tb = $('#pdTable tbody');
+  if(!pds.length){ tb.innerHTML = '<tr><td colspan="12" class="empty">未发现物理硬盘</td></tr>'; return; }
+  tb.innerHTML = '';
+  pds.forEach((p, i)=>{
+    const tr = el('tr','clickable');
+    const errCls = v => (v>0 ? 'err' : '');
+    tr.innerHTML =
+      '<td class="mono">'+p.eid+':'+p.slot+'</td>'
+      + '<td><span class="tag '+levelCls(p.level)+'">'+esc(p.stateCn)+'</span></td>'
+      + '<td class="mono">'+esc(p.size)+'</td>'
+      + '<td title="'+esc(p.model)+'">'+esc(p.model)+'</td>'
+      + '<td class="mono">'+esc(p.sn)+'</td>'
+      + '<td class="'+tempCls(p.temp)+'">'+esc(p.temp)+'°C</td>'
+      + '<td class="num '+errCls(p.mediaErr)+'">'+p.mediaErr+'</td>'
+      + '<td class="num '+errCls(p.otherErr)+'">'+p.otherErr+'</td>'
+      + '<td class="num '+errCls(p.predictFail)+'">'+p.predictFail+'</td>'
+      + '<td class="num">'+(p.powerOnHours==null?'-':p.powerOnHours)+'</td>'
+      + '<td class="num '+(p.reallocated>0?'err':'')+'">'+(p.reallocated==null?'-':p.reallocated)+'</td>'
+      + '<td class="mono">'+esc(p.linkSpeed||p.deviceSpeed||'-')+'</td>';
+    tr.onclick = ()=>openDetail(p);
+    tb.appendChild(tr);
+  });
+}
+
+function openDetail(p){
+  $('#dTitle').textContent = '硬盘 ' + p.eid + ':' + p.slot + ' · ' + (p.model||'');
+  const rows = (list)=>list.map(([k,v])=>'<div class="k">'+k+'</div><div class="v">'+v+'</div>').join('');
+  const st = '<span class="tag '+levelCls(p.level)+'">'+esc(p.stateCn)+'</span> <span class="mono" style="color:var(--dim2)">'+esc(p.state)+'</span>';
+  let html = '<div class="grp">标识</div><div class="kv">' + rows([
+    ['状态', st],
+    ['型号', esc(p.model)],
+    ['序列号', '<span class="mono">'+esc(p.sn)+'</span>'],
+    ['固件', '<span class="mono">'+esc(p.fw||'-')+'</span>'],
+    ['WWN', '<span class="mono">'+esc(p.wwn||'-')+'</span>'],
+    ['接口/介质', esc(p.interface)+' / '+esc(p.media)],
+    ['容量', '<span class="mono">'+esc(p.size)+'</span>'],
+    ['扇区', esc(p.sectorSize||'-')],
+    ['连接器', esc(p.connector||'-')],
+    ['链路速度', esc(p.deviceSpeed||'-')+' (当前 '+esc(p.linkSpeed||'-')+')'],
+  ]) + '</div>';
+
+  html += '<div class="grp">控制器侧计数</div><div class="kv">' + rows([
+    ['介质错误', (p.mediaErr>0?'<span class="err">':'')+p.mediaErr+(p.mediaErr>0?'</span>':'')],
+    ['其他错误', (p.otherErr>0?'<span class="err">':'')+p.otherErr+(p.otherErr>0?'</span>':'')],
+    ['预测故障', (p.predictFail>0?'<span class="err">':'')+p.predictFail+(p.predictFail>0?'</span>':'')],
+    ['SMART 告警', p.smartAlert?'<span class="err">是</span>':'否'],
+    ['BBM 错误', nz(p.bbmErr)],
+    ['Shield 计数', nz(p.shieldCount)],
+  ]) + '</div>';
+
+  const hasSmart = p.powerOnHours!=null || p.reallocated!=null || p.udmaCrc!=null || p.smartHealth;
+  if(hasSmart){
+    const v = x => x==null?'-':x;
+    const errN = (x)=> x>0 ? '<span class="err">'+x+'</span>' : String(x==null?'-':x);
+    let rows2;
+    if(p.isSas){
+      // SAS 盘：没有 ATA 的待映射/UDMA CRC，用 grown defect + SCSI/PHY 计数
+      rows2 = [
+        ['健康评估', p.smartHealth?('<span class="tag '+(p.smartHealth==='PASSED'||p.smartHealth==='OK'?'t-ok':'t-crit')+'">'+esc(p.smartHealth)+'</span>'):'-'],
+        ['通电时间', v(p.powerOnHours)+' 小时'],
+        ['通电次数', v(p.powerCycles)+'（start-stop）'],
+        ['加载循环', v(p.loadCycles)],
+        ['grown defect（重映射）', errN(p.reallocated)],
+        ['SCSI 不可纠正错误', errN(p.scsiUncorr)],
+        ['SAS PHY 无效 DWORD', errN(p.phyInvalid)],
+        ['SAS PHY 失步', errN(p.phyLossSync)],
+        ['SAS PHY 复位', errN(p.phyReset)],
+        ['温度', v(p.temp)+' °C'],
+        ['生产周期', p.manufactured || '-'],
+        ['转速', p.rotation?p.rotation+' rpm':(p.rotation===0?'SSD':'-')],
+      ];
+    }else{
+      rows2 = [
+        ['健康评估', p.smartHealth?('<span class="tag '+(p.smartHealth==='PASSED'?'t-ok':'t-crit')+'">'+esc(p.smartHealth)+'</span>'):'-'],
+        ['通电时间', v(p.powerOnHours)+' 小时'],
+        ['通电次数', v(p.powerCycles)],
+        ['启停次数', v(p.startStops)],
+        ['加载循环', v(p.loadCycles)],
+        ['已重映射扇区', errN(p.reallocated)],
+        ['待映射扇区', errN(p.pending)],
+        ['不可纠正扇区', errN(p.uncorrect)],
+        ['SATA CRC 错误', errN(p.udmaCrc)],
+        ['温度范围', v(p.tempMin)+'–'+v(p.tempMax)+' °C'],
+        ['转速', p.rotation?p.rotation+' rpm':(p.rotation===0?'SSD':'-')],
+      ];
+    }
+    html += '<div class="grp">SMART（smartctl 直通 · '+(p.isSas?'SAS':'SATA')+'）</div><div class="kv">' + rows(rows2) + '</div>';
+  }
+
+  // 维护操作（写操作，需维护模式）
+  html += '<div class="grp">维护操作'+(maintOn()?'<span class="maint-tag">维护模式已开</span>':'')+'</div>';
+  if(!maintOn()){
+    html += '<div class="hint">维护模式未开启：在「设置 → 维护模式」里打开后，才能点灯 / 下线 / 安全移除。</div>';
+  }else{
+    html += '<div class="actbar"><button id="actLocate">闪灯 30 秒</button>';
+    const member = (p.state==='Onln' || p.state==='Rbld' || p.state==='Cpybck');
+    if(member){
+      html += '<button class="danger" id="actOffline">下线这块盘</button>';
+    }else{
+      html += '<button class="danger" id="actRemove">安全移除</button>';
+    }
+    html += '</div><div class="hint">所有写操作都会记入审计日志（设置页可查）。</div>';
+  }
+  $('#dBody').innerHTML = html;
+  if($('#actLocate')) $('#actLocate').onclick = ()=> doLocate30(p);
+  if($('#actRemove')) $('#actRemove').onclick = ()=> doSafeRemove(p);
+  if($('#actOffline')) $('#actOffline').onclick = ()=> doOffline(p);
+  $('#drawer').classList.add('on'); $('#mask').classList.add('on');
+}
+function closeDrawer(){ $('#drawer').classList.remove('on'); $('#mask').classList.remove('on'); }
+
+async function loadEvents(){
+  const box = $('#events');
+  const q = '?scope='+state.evScope+'&level='+state.evLevel+'&limit=400&progress='+(state.evProgress?1:0);
+  try{
+    const r = await fetch('/api/events'+q, {cache:'no-store'});
+    const j = await r.json();
+    if(!j.ok) throw new Error(j.error||'读取失败');
+    const win = j.windowSec ? Math.round(j.windowSec/60) : 10;
+    $('#evCnt').textContent = '共 '+(j.total||0)+' 条'+(state.evScope==='recent'?'（自上次关机）':'（自日志清空）')
+      + ' · 显示 '+(j.shown||0)+' 条'
+      + (j.rawShown && j.rawShown > j.shown ? '（同类提示 '+win+' 分钟内已折叠 '+(j.rawShown-j.shown)+' 条）' : '');
+    if(!j.events || !j.events.length){ box.innerHTML = '<div class="empty">没有符合条件的事件</div>'; return; }
+    box.innerHTML = '';
+    // 连续重复事件折叠成一条（×N），避免 Foreign/温度这类刷屏把日志冲掉
+    const groups = [];
+    (j.events||[]).forEach(e=>{
+      const key = (e.descCn || e.desc) + '|' + (e.level||'') + '|' + (e.count||1);
+      const last = groups[groups.length-1];
+      if(last && last.key === key){ last.n++; last.first = e.time || e.timeRaw; last.list.push(e); }
+      else groups.push({key, n:1, e, first: e.time || e.timeRaw, list:[e]});
+    });
+    groups.forEach(g=>{
+      const e = g.e;
+      const d = el('div','ev '+(e.level==='fatal'?'fatal':''));
+      const cn = e.descCn || '';
+      const useCN = state.evLang === 'cn' && cn;
+      const main = useCN ? cn : e.desc;
+      const sub = (state.evLang === 'cn' && cn) ? e.desc : '';
+      const cnt = (e.count && e.count > 1) ? e.count : (g.n > 1 ? g.n : 0);
+      const badge = cnt
+        ? '<span class="tag t-dim" style="margin-left:8px" title="'+win+' 分钟内同类事件 '+cnt+' 条，已折叠为一条">×'+cnt+'</span>'
+        : '';
+      d.innerHTML = '<div class="t">'+esc(e.time||e.timeRaw||'-')+'</div>'
+        + '<div class="lvl lvl-'+esc(e.level)+'">'+esc(e.levelCn)+'</div>'
+        + '<div><div class="d">'+esc(main)+badge+'</div>'
+        + (sub?'<div class="data" style="display:block">'+esc(sub)+'</div>':'')
+        + (e.data?'<div class="data">'+esc(e.data).replace(/\n/g,'<br>')+'</div>':'')+'</div>';
+      if(g.n > 1) d.title = '相同事件 '+g.n+' 条，最早 '+ (g.first||'') ;
+      if(e.data || g.n > 1) d.onclick = ()=>d.classList.toggle('open');
+      box.appendChild(d);
+    });
+  }catch(err){
+    box.innerHTML = '<div class="empty">事件读取失败：'+esc(err.message)+'</div>';
+  }
+}
+
+// ---------- 维护模式：确认弹窗 ----------
+function askConfirm({title, body, phrase, danger}){
+  return new Promise(resolve=>{
+    const m = $('#confirmModal');
+    $('#cfTitle').textContent = title;
+    $('#cfBody').innerHTML = body;
+    $('#cfPhrase').textContent = phrase;
+    $('#cfInput').value = '';
+    $('#cfRes').textContent = '';
+    m.classList.add('on'); $('#mask').classList.add('on');
+    setTimeout(()=>$('#cfInput').focus(), 50);
+    const close = v => { m.classList.remove('on'); $('#mask').classList.remove('on'); cleanup(); resolve(v); };
+    const cleanup = ()=>{
+      $('#cfOK').onclick = null; $('#cfClose').onclick = null; $('#cfInput').onkeydown = null;
+    };
+    $('#cfClose').onclick = ()=>close(false);
+    $('#cfInput').onkeydown = e=>{ if(e.key==='Enter') $('#cfOK').click(); };
+    $('#cfOK').onclick = ()=>{
+      if($('#cfInput').value.trim() !== phrase){
+        $('#cfRes').className='res bad';
+        $('#cfRes').textContent='短语不一致，请照抄：'+phrase;
+        return;
+      }
+      close(true);
+    };
+  });
+}
+
+
+
+
+// ---------------- 取消阵列 ----------------
+let delVD = null;
+function delPhraseText(){
+  if(!delVD) return '—';
+  const label = delVD.dg+'/'+delVD.vd;
+  return ($('#delWipe').checked ? '确定取消阵列并清除数据 ' : '确定取消阵列 ') + label;
+}
+async function openDeleteVD(vd){
+  const r = await fetch('/api/maintenance/vds').then(x=>x.json());
+  if(!r.ok){ toast('读取阵列信息失败：'+(r.error||'')); return; }
+  if(!r.maintenance){ toast('先到「设置 → 维护模式」打开维护模式'); return; }
+  const info = (r.vds||[]).find(x=>x.vd===vd);
+  if(!info){ toast('找不到这个阵列'); return; }
+  delVD = info;
+  $('#delInfo').innerHTML = '<b>'+esc(info.dg+'/'+info.vd)+'</b>　'+esc(info.level)+'　'+esc(info.size)
+    + (info.device?('　设备 <code>/dev/'+esc(info.device)+'</code>'):'')
+    + (info.mounts&&info.mounts.length ? ('<div class="err">正在使用：'+esc(info.mounts.join('、'))+'</div>') : '<div class="dim">当前没有挂载</div>');
+  $('#delWipe').checked = false;
+  $('#delWipe').disabled = !info.deletable;
+  $('#delConfirm').value = ''; $('#delOut').textContent = '';
+  $('#delHint').textContent = info.deletable
+    ? '默认只取消阵列、不清数据（盘上原始数据还在，但没有阵列结构就读不出来）。勾选后会额外对成员盘做初始化清零。'
+    : info.reason;
+  $('#delPhrase').textContent = info.deletable ? delPhraseText() : '（已禁止）';
+  $('#delGo').disabled = !info.deletable;
+  $('#delDry').disabled = !info.deletable;
+  $('#delModal').classList.add('on'); $('#mask').classList.add('on');
+}
+async function delSubmit(dry){
+  if(!delVD) return;
+  const body = {vd: delVD.vd, wipe: $('#delWipe').checked, confirm: ($('#delConfirm').value||'').trim(), dryRun: !!dry};
+  const r = await postJSON('/api/maintenance/delete-vd', body);
+  if(!r.ok){
+    $('#delOut').textContent = '失败：'+(r.error||'');
+    toast('失败：'+(r.error||''));
+    return;
+  }
+  $('#delOut').textContent = r.data.message||'完成';
+  toast(r.data.message||'完成');
+  if(!dry){
+    await hardRefresh();
+    $('#delModal').classList.remove('on'); $('#mask').classList.remove('on');
+  }
+}
+
+// ---------------- 一致性校验 ----------------
+let ccTimer = null;
+function ccBar(progress){
+  const n = parseInt(progress,10);
+  if(isNaN(n)) return '';
+  return '<div style="height:6px;background:#0d141b;border-radius:3px;overflow:hidden;margin-top:6px;width:160px">'
+    + '<div style="height:100%;width:'+Math.min(100,n)+'%;background:#2f81f7"></div></div>';
+}
+async function ccRender(){
+  const r = await fetch('/api/maintenance/cc-status').then(x=>x.json());
+  if(!r.ok){ $('#ccList').textContent = '读取失败：'+(r.error||''); return; }
+  const on = !!r.maintenance;
+  $('#ccHint').textContent = on ? '启动后会自动刷新进度（每 5 秒）。' : '维护模式关闭，无法启动/停止。';
+  const box = $('#ccList');
+  box.innerHTML = (r.vds||[]).map(v=>{
+    const running = v.status === 'In progress';
+    const label = v.dg+'/'+v.vd;
+    const state = running ? ('进行中 · '+esc(v.progress||'')+'%'+(v.eta&&v.eta!=='-'?(' · 剩余 '+esc(v.eta)):'')) : (v.statusCn||'未在运行');
+    return '<div style="display:flex;gap:10px;align-items:center;padding:10px 12px;border-bottom:1px solid #1b242e">'
+      + '<div style="flex:1"><b>'+esc(label)+'</b>　'+esc(v.level)+'　'+esc(v.state)+'<div class="dim" style="font-size:12px">'+state+'</div>'+ccBar(v.progress)+'</div>'
+      + (running
+          ? '<button data-cc="stop" data-vd="'+v.vd+'" '+(on?'':'disabled')+'>停止</button>'
+          : '<button data-cc="start" data-vd="'+v.vd+'" '+(on?'':'disabled')+'>开始</button>')
+      + '</div>';
+  }).join('') || '<div style="padding:12px" class="dim">没有虚拟磁盘</div>';
+  box.querySelectorAll('button[data-cc]').forEach(b=>{ b.onclick = ()=>ccAction(+b.dataset.vd, b.dataset.cc); });
+}
+async function ccAction(vd, op){
+  const v = (state.snap.vds||[]).find(x=>x.vd===vd) || {dg:'?',vd};
+  const label = (v.dg!=null?v.dg:'?')+'/'+vd;
+  const phrase = op==='start' ? ('确定开始一致性校验 '+label) : ('确定停止一致性校验 '+label);
+  const ok = await askConfirm({
+    title: (op==='start'?'启动':'停止')+'一致性校验 '+label,
+    body: op==='start'
+      ? '会从第一个扇区读到最后一个扇区，比对冗余；耗时取决于容量，期间读写性能下降。'
+      : '停止后本次校验作废，之后可以重新开始。',
+    phrase
+  });
+  if(!ok) return;
+  const r = await postJSON('/api/maintenance/cc', {vd, op, confirm: phrase});
+  if(!r.ok){ toast('失败：'+(r.error||'')); return; }
+  toast(r.data.message||'完成');
+  await hardRefresh();
+  await ccRender();
+}
+async function openCC(){
+  await ccRender();
+  $('#ccModal').classList.add('on'); $('#mask').classList.add('on');
+  if(ccTimer) clearInterval(ccTimer);
+  ccTimer = setInterval(()=>{ if($('#ccModal').classList.contains('on')) ccRender(); }, 5000);
+}
+
+// ---------------- 组建阵列 ----------------
+let vdDisks = [];
+function vdSelected(){
+  return [...document.querySelectorAll('#vdDisks input[type=checkbox]:checked')].map(c=>({eid:+c.dataset.eid, slot:+c.dataset.slot}));
+}
+function vdMinFor(level){
+  return {5:3,6:4,1:2,0:2,10:4}[level] || 2;
+}
+function vdPhrase(){
+  const sel = vdSelected();
+  const lv = $('#vdLevel').value;
+  const clear = $('#vdClearThenCreate') && $('#vdClearThenCreate').checked;
+  const list = sel.map(d=>d.eid+':'+d.slot).join(',');
+  return (clear && vdDisks.some(d=>d.foreign && sel.some(s=>s.eid===d.eid && s.slot===d.slot))
+    ? '确定清除旧配置并创建RAID' : '确定创建RAID') + lv + ' ' + list;
+}
+function vdHuman(b){
+  if(!b) return '-';
+  const u=['B','KB','MB','GB','TB','PB']; let f=b,i=0;
+  while(f>=1024 && i<u.length-1){ f/=1024; i++; }
+  return f.toFixed(2)+' '+u[i];
+}
+function vdRefreshPreview(){
+  const sel = vdSelected();
+  const lv = +$('#vdLevel').value;
+  const minN = vdMinFor(lv);
+  const sizes = sel.map(d=>d.sizeBytes||0).filter(Boolean);
+  const minB = sizes.length? Math.min(...sizes):0;
+  const factors = {0:sel.length, 1:Math.floor(sel.length/2), 5:Math.max(0,sel.length-1), 6:Math.max(0,sel.length-2), 10:Math.floor(sel.length/2)};
+  const cap = minB * (factors[lv]||0);
+  let warn = '';
+  if(sel.length < minN) warn = '<span class="err">RAID'+lv+' 至少要 '+minN+' 块盘</span>';
+  else if(lv===10 && sel.length%2) warn = '<span class="err">RAID10 需要偶数块盘</span>';
+  else if(minB && Math.max(...sizes) > minB*1.01) warn = '<span style="color:#e3b341">各盘容量不一致，按最小盘计算</span>';
+  const hasForeignSel = sel.some(s=>vdDisks.some(d=>d.foreign && d.eid===s.eid && d.slot===s.slot));
+  if(hasForeignSel && !($('#vdClearThenCreate') && $('#vdClearThenCreate').checked)){
+    warn = '<span class="err">选中了外部配置盘：请勾选上面的「清除外部配置后组建新阵列」，或改用「导入旧阵列」</span>';
+  }
+  $('#vdPreview').innerHTML = '已选 '+sel.length+' 块'+(cap?(' · 可用容量约 <b>'+vdHuman(cap)+'</b>'):'')
+    + (sel.length>=minN && !warn ? ' · 预检未发现问题' : '') + (warn?(' · '+warn):'');
+  $('#vdPhrase').textContent = sel.length? vdPhrase() : '先选盘';
+}
+
+async function vdLoadForeign(){
+  const box = $('#vdForeign');
+  let r = {ok:false};
+  try { r = await fetch('/api/maintenance/foreign').then(x=>x.json()); } catch(e){}
+  if(!r.ok || !r.disks || !r.disks.length){ box.style.display='none'; return; }
+  box.style.display = 'block';
+  $('#vdForeignText').innerHTML = '检测到外部配置：' + r.disks.map(d=>esc(d.eid+':'+d.slot)+'（'+esc(d.size||'')+'）').join('、')
+    + '<div class="hint" style="color:#cdd9e6">' + esc(r.hint||'') + '</div>';
+  $('#vdImport').style.display = '';
+  $('#vdImport').textContent = r.importable ? '导入旧阵列（推荐）' : '尝试导入旧阵列';
+  $('#vdClear').style.display = r.importable ? 'none' : '';
+  $('#vdForeignConfirm').placeholder = r.importable ? '手输 确定导入旧阵列' : '手输 确定清除旧配置';
+}
+async function vdForeignAction(kind){
+  const phrase = kind === 'import' ? '确定导入旧阵列' : '确定清除旧配置';
+  const typed = ($('#vdForeignConfirm').value||'').trim();
+  if(typed !== phrase){ toast('请手输：'+phrase); return; }
+  const url = kind === 'import' ? '/api/maintenance/import-foreign' : '/api/maintenance/clear-foreign';
+  const r = await postJSON(url, {confirm: phrase});
+  if(!r.ok){ toast((kind==='import'?'导入失败：':'清除失败：')+(r.error||'')); return; }
+  toast(r.data.message||'完成');
+  $('#vdForeignConfirm').value='';
+  await hardRefresh();
+  await vdLoadForeign();
+  await vdOpen(true);
+}
+
+async function vdOpen(keep){
+  const r = await fetch('/api/maintenance/candidates').then(r=>r.json());
+  if(!r.ok){ toast('读不到候选盘：'+(r.error||'')); return; }
+  if(!r.maintenance){ toast('先到「设置 → 维护模式」打开维护模式'); return; }
+  vdDisks = r.disks||[];
+  const box = $('#vdDisks');
+  const blocked = r.blocked || [];
+  const clearMode = !!($('#vdClearThenCreate') && $('#vdClearThenCreate').checked);
+  if(clearMode && blocked.length){
+    blocked.forEach(b=>vdDisks.push({eid:b.eid, slot:b.slot, size:b.size, model:b.model, interface:'', temp:0, sizeBytes:0, foreign:true}));
+  }
+  if(!vdDisks.length){
+    box.innerHTML = '<div style="padding:12px;color:#8b98a5">没有可用的「未配置」盘。'+
+      (blocked.length ? blocked.map(b=>'<div style="margin-top:6px;color:#e3b341">'+esc(b.eid+':'+b.slot)+' '+esc(b.model||'')+' · '+esc(b.reason)+'</div>').join('') : '')+
+      '</div>';
+  } else {
+    box.innerHTML = vdDisks.map((d,i)=>'<label style="display:flex;gap:8px;align-items:center;padding:8px 10px;border-bottom:1px solid #1b242e">'
+      + '<input type="checkbox" data-eid="'+d.eid+'" data-slot="'+d.slot+'" data-idx="'+i+'">'
+      + '<span style="flex:1">'+esc(d.eid+':'+d.slot)+'　'+esc(d.model||'')+'</span>'
+      + '<span class="dim">'+esc(d.size)+' · '+esc(d.interface||'')+(d.foreign?' · <b style="color:#e3b341">外部配置</b>':(' · '+d.temp+'°C'))+'</span></label>').join('');
+    box.querySelectorAll('input').forEach(c=>c.onchange=vdRefreshPreview);
+    if(blocked.length && !clearMode){
+      const tip = document.createElement('div');
+      tip.style.cssText = 'padding:8px 10px;color:#e3b341;font-size:12px';
+      tip.innerHTML = '另有 '+blocked.length+' 块盘不能用：' + blocked.map(b=>esc(b.eid+':'+b.slot)+'（外部配置）').join('、');
+      box.appendChild(tip);
+    }
+  }
+  $('#vdConfirm').value=''; $('#vdOut').textContent='';
+  vdRefreshPreview();
+  vdLoadForeign();
+  $('#vdModal').classList.add('on'); $('#mask').classList.add('on');
+}
+async function vdSubmit(dry){
+  const sel = vdSelected();
+  if(!sel.length){ toast('先选盘'); return; }
+  const body = {
+    level: $('#vdLevel').value,
+    drives: sel,
+    stripKb: +$('#vdStrip').value,
+    writePolicy: $('#vdWp').value,
+    readPolicy: $('#vdRp').value,
+    name: ($('#vdName').value||'').trim(),
+    clearForeign: !!($('#vdClearThenCreate') && $('#vdClearThenCreate').checked),
+    confirm: ($('#vdConfirm').value||'').trim(),
+    dryRun: !!dry,
+  };
+  const r = await postJSON('/api/maintenance/create-vd', body);
+  if(!r.ok){
+    $('#vdOut').textContent = '失败：'+(r.error||'');
+    toast('失败：'+(r.error||''));
+    return;
+  }
+  $('#vdOut').textContent = (r.data.message||'完成') + (r.data.plan?('\n命令：'+r.data.plan.command):'') + (r.data.output?('\n\n'+r.data.output):'');
+  toast(r.data.message||'完成');
+  if(!dry){
+    await hardRefresh();
+    $('#vdModal').classList.remove('on'); $('#mask').classList.remove('on');
+  }
+}
+
+function showCmd(title, body, cmd){
+  $('#cmdTitle').textContent = title;
+  $('#cmdBody').innerHTML = body;
+  $('#cmdText').value = cmd;
+  $('#cmdModal').classList.add('on'); $('#mask').classList.add('on');
+  $('#cmdClose').onclick = ()=>{ $('#cmdModal').classList.remove('on'); $('#mask').classList.remove('on'); };
+  $('#cmdCopy').onclick = async ()=>{
+    try { await navigator.clipboard.writeText(cmd); toast('已复制'); }
+    catch(e){ $('#cmdText').select(); document.execCommand && document.execCommand('copy'); toast('已选中，按 Ctrl+C 复制'); }
+  };
+}
+
+async function postJSON(url, body){
+  const r = await fetch(url, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body||{})});
+  let j = {};
+  try { j = await r.json(); } catch(e) {}
+  return {ok: r.ok && j.ok !== false, status: r.status, data: j, error: j.error || ('HTTP '+r.status)};
+}
+
+const maintOn = ()=> !!(state.server && state.server.maintenance);
+
+// 点灯 30 秒
+async function doLocate(p, on){
+  const r = await postJSON('/api/maintenance/locate', {eid:p.eid, slot:p.slot, on});
+  if(!r.ok){ toast('点灯失败：'+r.error); return false; }
+  toast(r.data.message || '定位灯已开启');
+  return true;
+}
+
+async function doLocate30(p){
+  if(await doLocate(p, true)) setTimeout(()=>doLocate(p, false), 30000);
+}
+
+// 未配置盘安全移除
+async function doSafeRemove(p){
+  const target = p.eid+':'+p.slot;
+  const phrase = '确定移除' + target;
+  const ok = await askConfirm({
+    title: '安全移除 ' + target,
+    body: '<b>'+esc(p.model)+'</b>　'+esc(p.size)+'　状态：'+esc(p.stateCn)+'<br><br>' +
+          '这块盘不在任何阵列中，移除不会影响现有数据。<br>' +
+          '流程：先点亮定位灯确认盘位 → 提示可直接拔出（可选标记为已移除）。',
+    phrase
+  });
+  if(!ok) return;
+  const r = await postJSON('/api/maintenance/remove', {eid:p.eid, slot:p.slot, confirm:phrase});
+  if(!r.ok){ toast('移除失败：'+r.error); return; }
+  toast(r.data.message || '已处理');
+  setTimeout(()=>doLocate(p, false), 30000);
+}
+
+// 阵列成员下线
+async function doOffline(p){
+  const target = p.eid+':'+p.slot;
+  const phrase = '确定下线' + target;
+  const ok = await askConfirm({
+    title: '⚠ 下线成员盘 ' + target,
+    body: '<b style="color:var(--crit)">这会让阵列降级（少一块盘），只应在确定要换盘时使用。</b><br><br>' +
+          '磁盘：'+esc(p.model)+'（'+esc(p.sn)+'）<br>' +
+          '所属阵列：VD '+(p.dg>=0?p.dg:'-')+'<br><br>' +
+          '服务端还会检查：阵列是否冗余、是否已在降级/重建、下线后是否低于该级别最少盘数。<br>' +
+          '任何一项不满足都会被拒绝。',
+    phrase
+  });
+  if(!ok) return;
+  const r = await postJSON('/api/maintenance/offline', {eid:p.eid, slot:p.slot, confirm:phrase});
+  if(!r.ok){ toast('下线被拒绝：'+r.error); await loadStatus(); return; }
+  toast('已下线，阵列进入降级状态');
+  await hardRefresh();
+}
+
+// 卸载挂载点
+async function doUmount(m){
+  const phrase = '确定卸载' + m.mount;
+  const ok = await askConfirm({
+    title: '卸载 ' + m.mount,
+    body: '设备：<code>'+esc(m.device)+'</code>　类型：'+esc(m.fstype)+'<br><br>' +
+          '卸载后该卷上的服务/文件会立即不可用；系统卷与 fnOS 存储卷已被服务端禁止。',
+    phrase
+  });
+  if(!ok) return;
+  const r = await postJSON('/api/maintenance/umount', {mount:m.mount, confirm:phrase});
+  if(!r.ok){
+    if(r.status === 409 && r.data.command){
+      showCmd('在宿主机执行卸载', esc(r.error||'') + '<br><br>设备：<code>'+esc(m.device)+'</code>　挂载点：<code>'+esc(m.mount)+'</code>', r.data.command);
+    } else {
+      toast('卸载失败：'+r.error);
+    }
+    loadMounts();
+    return;
+  }
+  toast(r.data.message || '已卸载');
+  loadMounts();
+}
+
+async function loadMounts(){
+  try{
+    const j = await (await fetch('/api/maintenance/mounts', {cache:'no-store'})).json();
+    const box = $('#mountList');
+    if(!j.ok){ box.textContent = j.error || '读取失败'; return; }
+    const ms = j.mounts || [];
+    const inC = !!j.inContainer;
+    if(inC){
+      box.innerHTML = '<div style="color:#e3b341;margin-bottom:6px">容器模式：容器内看不到宿主机挂载点，也不具备宿主 mount 权限。' +
+        '请填挂载点生成命令，在宿主机终端执行：</div>' +
+        '<div style="display:flex;gap:8px"><input id="umountPath" type="text" placeholder="/mnt/usb" ' +
+        'style="flex:1;background:#0d141b;border:1px solid var(--line);color:var(--txt);border-radius:8px;padding:7px 10px">' +
+        '<button id="genUmount">生成命令</button></div>' +
+        '<div class="hint">想直接在面板里卸载，需要裸机（systemd）方式部署；容器方式只读监控是安全的默认。</div>';
+      const gen = ()=>{
+        const v = ($('#umountPath').value || '').trim();
+        if(!v){ toast('先填挂载点'); return; }
+        showCmd('在宿主机执行卸载', '容器内不能直接 umount；请在宿主机终端执行：', 'umount ' + v);
+      };
+      $('#genUmount').onclick = gen;
+      $('#umountPath').onkeydown = e=>{ if(e.key==='Enter') gen(); };
+      return;
+    }
+    if(!ms.length){ box.textContent = '没有可显示的块设备挂载'; return; }
+    box.innerHTML = '';
+    box.innerHTML = ms.map(m=>{
+      const prot = m.protectedReason || '';
+      return '<div class="mountrow"><code>'+esc(m.mount)+'</code><span class="why">'+esc(m.device)+' · '+esc(m.fstype)+'</span>' +
+        (prot ? '<span class="why">（'+esc(prot)+'）</span>'
+              : '<button data-umount="'+esc(m.mount)+'" style="margin-left:auto" '+(maintOn()?'':'disabled')+'>'+(inC?'生成卸载命令':'卸载')+'</button>') +
+        '</div>';
+    }).join('');
+    box.querySelectorAll('[data-umount]').forEach(b=> b.onclick = ()=>{
+      const m = ms.find(x=>x.mount===b.dataset.umount); if(m) doUmount(m);
+    });
+  }catch(e){ $('#mountList').textContent = '读取失败：'+e.message; }
+}
+
+async function loadAudit(){
+  try{
+    const j = await (await fetch('/api/audit?limit=20', {cache:'no-store'})).json();
+    const box = $('#auditList');
+    if(!j.ok || !(j.entries||[]).length){ box.textContent = '还没有写操作记录'; return; }
+    box.innerHTML = j.entries.map(e=>
+      '<div class="auditrow">'+esc(e.at)+'　<b>'+esc(e.action)+'</b> '+esc(e.target)+
+      '　'+(e.ok?'<span style="color:var(--ok)">成功</span>':'<span style="color:var(--crit)">失败</span>')+
+      '　'+esc(e.ip)+'　'+esc(e.detail)+'</div>').join('');
+  }catch(e){ $('#auditList').textContent = '读取失败：'+e.message; }
+}
+
+// 交互
+$('#btnRefresh').onclick = async ()=>{
+  const b = $('#btnRefresh'); b.disabled = true; b.textContent = '刷新中…';
+  try{
+    const r = await fetch('/api/refresh', {method:'POST'});
+    const j = await r.json();
+    if(!j.ok) throw new Error(j.error||'刷新失败');
+    state.snap = j.data; render(); toast('已刷新');
+  }catch(e){ toast('刷新失败：'+e.message); }
+  finally{ b.disabled = false; b.textContent = '刷新'; }
+};
+// ---------- 设置 ----------
+function openSettings(){
+  fetch('/api/settings', {cache:'no-store'}).then(r=>r.json()).then(j=>{
+    if(!j.ok) throw new Error(j.error||'读取设置失败');
+    const d = j.data, n = d.notify || {}, u = d.update || {};
+    state.settings = d;
+    $('#settingsPath').textContent = d.configPath || '';
+    $('#setVersion').value = d.version || '';
+    $('#setChannel').value = u.channel || 'stable';
+    $('#setUpdateUrl').value = u.url || '';
+    $('#setMinLevel').value = n.minLevel || 'warn';
+    $('#setCooldown').value = n.cooldownMinutes || 360;
+    $('#setOnRecovery').checked = !!n.onRecovery;
+    $('#setOnFatal').checked = !!n.onNewFatalEvent;
+    $('#setHookKind').value = (n.webhook && n.webhook.kind) || 'wecom';
+    $('#setHookUrl').value = (n.webhook && n.webhook.url) || '';
+    $('#setSctKey').value = (n.serverchan && n.serverchan.key) || '';
+    const m = n.email || {};
+    $('#setSmtpHost').value = m.host || '';
+    $('#setSmtpPort').value = m.port || 465;
+    $('#setSmtpUser').value = m.user || '';
+    $('#setSmtpPass').value = m.pass || '';
+    $('#setSmtpFrom').value = m.from || '';
+    $('#setSmtpTo').value = (m.to || []).join(', ');
+    $('#setPanelUrl').value = n.panelUrl || '';
+    const eff = d.panelUrlEffective || '', src = d.panelUrlSource || '';
+    const srcText = {config:'来自设置', access:'来自你最近访问的地址', auto:'本机网卡自动探测'}[src] || src;
+    $('#panelUrlHint').textContent = '当前生效：' + (eff || '（无）') + (srcText ? '　·　' + srcText : '') +
+      '。留空=自动：优先用你最近打开面板的地址（含反代域名），否则用本机自动探测的 IP:端口。';
+    fetch('/api/version', {cache:'no-store'}).then(r=>r.json()).then(v=>{
+      const lu = v && v.lastUpdate;
+      $('#lastUpdateHint').textContent = lu ? ('上次在线更新：v' + lu.from + ' → v' + lu.to + '（' + lu.at + '）') : '尚未做过在线更新';
+    }).catch(()=>{});
+    $('#updateRes').textContent = '';
+    $('#updateNotes').classList.remove('on');
+    $('#btnApplyUpdate').style.display = 'none';
+    $('#setMaint').checked = !!(d.maintenance && d.maintenance.enabled);
+    const pl = d.poll || {};
+    $('#setPollPage').value = pl.pageSeconds || 60;
+    $('#setPollNotify').value = pl.notifySeconds || 600;
+    state.pageSec = pl.pageSeconds || 60;
+    $('#settingsModal').classList.add('on'); $('#mask').classList.add('on');
+    loadMounts(); loadAudit();
+  }).catch(e=> toast('打开设置失败：'+e.message));
+}
+function closeSettings(){ $('#settingsModal').classList.remove('on'); $('#mask').classList.remove('on'); }
+
+function collectSettings(){
+  const tos = $('#setSmtpTo').value.split(/[,;\s]+/).map(x=>x.trim()).filter(Boolean);
+  return {
+    notify: {
+      panelUrl: $('#setPanelUrl').value.trim(),
+      minLevel: $('#setMinLevel').value,
+      cooldownMinutes: parseInt($('#setCooldown').value||'360',10),
+      onRecovery: $('#setOnRecovery').checked,
+      onNewFatalEvent: $('#setOnFatal').checked,
+      webhook: { kind: $('#setHookKind').value, url: $('#setHookUrl').value.trim() },
+      serverchan: { key: $('#setSctKey').value.trim() },
+      email: {
+        host: $('#setSmtpHost').value.trim(),
+        port: parseInt($('#setSmtpPort').value||'465',10),
+        user: $('#setSmtpUser').value.trim(),
+        pass: $('#setSmtpPass').value,
+        from: $('#setSmtpFrom').value.trim(),
+        to: tos
+      }
+    },
+    update: { url: $('#setUpdateUrl').value.trim(), channel: $('#setChannel').value },
+    maintenance: { enabled: $('#setMaint').checked },
+    poll: {
+      pageSeconds: parseInt($('#setPollPage').value||'60',10),
+      notifySeconds: parseInt($('#setPollNotify').value||'600',10)
+    }
+  };
+}
+
+$('#btnSettings').onclick = openSettings;
+$('#btnCreateVd').onclick = vdOpen;
+$('#btnCC').onclick = openCC;
+$('#delClose').onclick = ()=>{ $('#delModal').classList.remove('on'); $('#mask').classList.remove('on'); };
+$('#delWipe').onchange = ()=>{ $('#delPhrase').textContent = delPhraseText(); };
+$('#delDry').onclick = ()=>delSubmit(true);
+$('#delGo').onclick = ()=>delSubmit(false);
+$('#ccClose').onclick = ()=>{ $('#ccModal').classList.remove('on'); $('#mask').classList.remove('on'); if(ccTimer) clearInterval(ccTimer); };
+$('#btnExpBin').onclick = ()=>{ location.href = '/api/config/export?format=bin'; toast('开始下载配置文件（.bin，可用于恢复）'); };
+$('#btnExpTxt').onclick = ()=>{ location.href = '/api/config/export?format=txt'; toast('开始下载配置摘要（.txt，只读留存）'); };
+$('#vdClose').onclick = ()=>{ $('#vdModal').classList.remove('on'); $('#mask').classList.remove('on'); };
+['#vdLevel','#vdStrip','#vdWp','#vdRp'].forEach(sel=>{ const e=$(sel); if(e) e.onchange = vdRefreshPreview; });
+$('#vdClearThenCreate').onchange = ()=>{ vdOpen(true); };
+$('#vdImport').onclick = ()=>vdForeignAction('import');
+$('#vdClear').onclick = ()=>vdForeignAction('clear');
+$('#vdDry').onclick = ()=>vdSubmit(true);
+$('#vdGo').onclick = ()=>vdSubmit(false);
+$('#btnSettingsClose').onclick = closeSettings;
+
+$('#btnSaveSettings').onclick = async ()=>{
+  const b = $('#btnSaveSettings'), out = $('#settingsRes');
+  b.disabled = true; out.className = 'res'; out.textContent = '保存中…';
+  try{
+    const r = await fetch('/api/settings', {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify(collectSettings())});
+    const j = await r.json();
+    if(!j.ok) throw new Error(j.error||'保存失败');
+    out.className = 'res ok'; out.textContent = '已保存并生效';
+    toast('设置已保存');
+    loadStatus();
+  }catch(e){ out.className = 'res bad'; out.textContent = '保存失败：'+e.message; }
+  finally{ b.disabled = false; }
+};
+
+$('#btnTestNotify').onclick = async ()=>{
+  const b = $('#btnTestNotify'), out = $('#settingsRes');
+  b.disabled = true; out.className = 'res'; out.textContent = '发送中…';
+  try{
+    const r = await fetch('/api/settings/test', {method:'POST'});
+    const j = await r.json();
+    if(j.results){
+      out.className = 'res';
+      out.innerHTML = j.results.map(x=> (x.ok?'✔ ':'✘ ')+esc(x.channel)+(x.error?'：'+esc(x.error):'')).join('<br>');
+      out.style.color = j.ok ? 'var(--ok)' : 'var(--crit)';
+    }else{
+      out.className = 'res bad'; out.textContent = j.error || '发送失败';
+    }
+  }catch(e){ out.className = 'res bad'; out.textContent = '发送失败：'+e.message; }
+  finally{ b.disabled = false; }
+};
+
+$('#btnCheckUpdate').onclick = async ()=>{
+  const b = $('#btnCheckUpdate'), out = $('#updateRes'), notes = $('#updateNotes');
+  b.disabled = true; out.className = 'res'; out.style.color='var(--dim)'; out.textContent = '检查中…';
+  $('#btnApplyUpdate').style.display = 'none'; notes.classList.remove('on');
+  try{
+    // 先保存一次，保证检查的是刚填的更新源
+    await fetch('/api/settings', {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify(collectSettings())});
+    const r = await fetch('/api/update/check', {cache:'no-store'});
+    const j = await r.json();
+    const d = j.data || {};
+    if(d.error){ out.className='res bad'; out.textContent = d.error; return; }
+    if(d.hasUpdate){
+      out.className='res ok'; out.style.color='var(--ok)';
+      out.textContent = '发现新版本 ' + d.latest + '（当前 ' + d.current + '）· ' + (d.releaseAt||'');
+      $('#btnApplyUpdate').style.display = '';
+      $('#btnApplyUpdate').textContent = '更新到 ' + d.latest;
+      if(d.notes){ notes.textContent = d.notes; notes.classList.add('on'); }
+    }else{
+      out.className='res'; out.style.color='var(--ok)';
+      out.textContent = '已是最新版本 ' + d.current;
+    }
+  }catch(e){ out.className='res bad'; out.textContent = '检查失败：'+e.message; }
+  finally{ b.disabled = false; }
+};
+
+$('#btnApplyUpdate').onclick = async ()=>{
+  const b = $('#btnApplyUpdate'), out = $('#updateRes');
+  b.disabled = true; b.textContent = '更新中…'; out.className='res'; out.style.color='var(--dim)';
+  out.textContent = '正在下载并校验…';
+  try{
+    const r = await fetch('/api/update/apply', {method:'POST'});
+    const j = await r.json();
+    if(!j.ok){ out.className='res bad'; out.textContent = '更新失败：'+(j.error||'未知错误'); b.disabled=false; b.textContent='重试'; return; }
+    out.className='res ok'; out.style.color='var(--ok)';
+    out.textContent = j.message || ('已更新到 '+j.version);
+    // 等进程重启：轮询 /api/version 直到版本变化
+    const before = state.settings && state.settings.version;
+    for(let i=0;i<60;i++){
+      await new Promise(r=>setTimeout(r,2000));
+      try{
+        const v = await (await fetch('/api/version', {cache:'no-store'})).json();
+        if(v && v.version && v.version !== before){ location.reload(); return; }
+      }catch(e){}
+    }
+    toast('等待重启超时，请手动刷新页面');
+  }catch(e){ out.className='res bad'; out.textContent = '更新失败：'+e.message; b.disabled=false; }
+};
+
+$('#evScope').onclick = ev=>{ const c = ev.target.closest('.chip'); if(!c) return;
+  [...$('#evScope').children].forEach(x=>x.classList.remove('on')); c.classList.add('on');
+  state.evScope = c.dataset.scope; loadEvents(); };
+$('#evLevel').onclick = ev=>{ const c = ev.target.closest('.chip'); if(!c) return;
+  [...$('#evLevel').children].forEach(x=>x.classList.remove('on')); c.classList.add('on');
+  state.evLevel = c.dataset.level; loadEvents(); };
+document.querySelectorAll('[data-lang]').forEach(c=> c.onclick = ()=>{
+  document.querySelectorAll('[data-lang]').forEach(x=>x.classList.remove('on'));
+  c.classList.add('on'); state.evLang = c.dataset.lang; loadEvents();
+});
+$('#chipProgress').onclick = ev=>{ const c = ev.currentTarget; c.classList.toggle('on');
+  state.evProgress = c.classList.contains('on'); loadEvents(); };
+document.querySelectorAll('[data-export]').forEach(b=> b.onclick = ()=>{
+  const t = b.dataset.export;
+  window.location.href = '/api/export?type=' + encodeURIComponent(t);
+  toast('正在导出…');
+});
+$('#dClose').onclick = closeDrawer; $('#mask').onclick = ()=>{ closeDrawer(); closeSettings(); };
+document.addEventListener('keydown', e=>{ if(e.key==='Escape'){ closeDrawer(); closeSettings(); } });
+
+loadStatus();
+// 打开页面：先用缓存秒开，再后台强制采集一次，完成后重绘
+(async ()=>{
+  try{
+    const r = await fetch('/api/refresh', {method:'POST'});
+    const j = await r.json();
+    if(j && j.ok && j.data){ state.snap = j.data; render(); }
+  }catch(e){}
+})();
+
+// 页面可见时按「采样策略」里的页面间隔轮询（默认 60 秒）
+setInterval(()=>{ if(!document.hidden) loadStatus(); }, Math.max(10, (state.pageSec||60))*1000);
+
+/* ===== 赞助作者 ===== */
+/* 赞助作者：内联版。首次打开自动弹一次（localStorage 记住），之后只有点按钮才弹。 */
+(function () {
+  var dialog = document.getElementById("sponsorDialog");
+  if (!dialog) return;
+
+  var fab = document.getElementById("sponsorFab");
+  var tabs = Array.prototype.slice.call(dialog.querySelectorAll("[data-sponsor-tab]"));
+  var panels = Array.prototype.slice.call(dialog.querySelectorAll(".sponsor-panel"));
+  var storageKey = dialog.getAttribute("data-storage-key") || "sponsor_shown_v1";
+  var autoOpen = dialog.getAttribute("data-auto-open") === "true";
+  var autoTimer = null;
+  var hasLocalStorage = true;
+
+  try {
+    window.localStorage.getItem(storageKey);
+  } catch (err) {
+    hasLocalStorage = false;
+  }
+
+  function setTab(name) {
+    tabs.forEach(function (tab) {
+      var on = tab.getAttribute("data-sponsor-tab") === name;
+      tab.classList.toggle("is-active", on);
+      tab.setAttribute("aria-selected", on ? "true" : "false");
+      tab.tabIndex = on ? 0 : -1;
+    });
+    panels.forEach(function (panel) {
+      var on = panel.id === "sponsorPanel" + (name === "wechat" ? "Wechat" : "Reward");
+      panel.hidden = !on;
+      panel.classList.toggle("is-active", on);
+    });
+  }
+
+  function open() {
+    if (autoTimer) {
+      window.clearTimeout(autoTimer);
+      autoTimer = null;
+    }
+    setTab("reward");
+    if (!dialog.open) {
+      if (typeof dialog.showModal === "function") {
+        dialog.showModal();
+      } else {
+        dialog.setAttribute("open", "");
+      }
+    }
+    document.body.classList.add("sponsor-open");
+  }
+
+  function close() {
+    if (typeof dialog.close === "function") {
+      dialog.close();
+    } else {
+      dialog.removeAttribute("open");
+    }
+    document.body.classList.remove("sponsor-open");
+  }
+
+  dialog.addEventListener("close", function () {
+    document.body.classList.remove("sponsor-open");
+  });
+
+  dialog.addEventListener("click", function (e) {
+    if (e.target === dialog) close();
+  });
+
+  if (fab) {
+    fab.addEventListener("click", open);
+  }
+
+  document.addEventListener("click", function (e) {
+    var trigger = e.target.closest && e.target.closest("[data-sponsor-open]");
+    if (!trigger) return;
+    e.preventDefault();
+    open();
+  });
+
+  tabs.forEach(function (tab, index) {
+    tab.addEventListener("click", function () {
+      setTab(tab.getAttribute("data-sponsor-tab"));
+    });
+    tab.addEventListener("keydown", function (e) {
+      var next = null;
+      if (e.key === "ArrowRight" || e.key === "ArrowDown") next = tabs[(index + 1) % tabs.length];
+      if (e.key === "ArrowLeft" || e.key === "ArrowUp") next = tabs[(index - 1 + tabs.length) % tabs.length];
+      if (e.key === "Home") next = tabs[0];
+      if (e.key === "End") next = tabs[tabs.length - 1];
+      if (!next) return;
+      e.preventDefault();
+      setTab(next.getAttribute("data-sponsor-tab"));
+      next.focus();
+    });
+  });
+
+  if (tabs.length) setTab("reward");
+
+  if (autoOpen && hasLocalStorage) {
+    var seen = false;
+    try {
+      seen = window.localStorage.getItem(storageKey) === "1";
+    } catch (err) {
+      seen = true;
+    }
+    if (!seen) {
+      autoTimer = window.setTimeout(function () {
+        autoTimer = null;
+        try {
+          window.localStorage.setItem(storageKey, "1");
+        } catch (err) {
+          /* 隐私模式下忽略 */
+        }
+        open();
+      }, 1200);
+    }
+  }
+})();
+
+</script>
+
+
+</body>
+</html>

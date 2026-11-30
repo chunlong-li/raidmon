@@ -1,0 +1,25 @@
+{
+  "panelUrl": "http://<NAS_IP>:8899",
+  "minLevel": "warn",
+  "cooldownMinutes": 360,
+  "onRecovery": true,
+  "onNewFatalEvent": true,
+
+  "webhook": {
+    "kind": "wecom",
+    "url": "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=你的KEY"
+  },
+
+  "serverchan": {
+    "key": ""
+  },
+
+  "email": {
+    "host": "smtp.qq.com",
+    "port": 465,
+    "user": "you@qq.com",
+    "pass": "邮箱授权码（不是登录密码）",
+    "from": "you@qq.com",
+    "to": ["you@qq.com"]
+  }
+}

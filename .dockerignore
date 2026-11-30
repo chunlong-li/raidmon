@@ -1,0 +1,6 @@
+.git
+docs
+*.png
+raidmon
+bin/*.zip
+scripts

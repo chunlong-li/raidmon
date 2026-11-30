@@ -1,0 +1,46 @@
+# raidmon —— LSI MegaRAID 只读监控（含告警推送）
+# 用法：
+#   docker compose build && docker compose up -d
+#   浏览器打开 http://<机器IP>:8899
+name: raidmon
+
+services:
+  raidmon:
+    build:
+      context: /vol1/1000/开发/raidmon
+      args:
+        VERSION: "1.0.8"
+    image: raidmon:1.0.8
+    container_name: raidmon
+    restart: unless-stopped
+    # 用宿主网络：容器直接绑定 :8899，避免多网桥环境下的 docker-proxy/NAT 问题
+    network_mode: host
+    # 阵列卡通过 megaraid_sas 字符设备访问；/dev/sda 是控制器呈现的虚拟盘（SMART 直通用）
+    devices:
+      - /dev/megaraid_sas_ioctl_node:/dev/megaraid_sas_ioctl_node
+      - /dev/sda:/dev/sda
+    cap_add:
+      - SYS_ADMIN        # megaraid_sas ioctl 节点在驱动层要求 CAP_SYS_ADMIN
+      - SYS_RAWIO        # SG_IO（smartctl 直通）需要
+    environment:
+      TZ: Asia/Shanghai
+      # 面板地址留空 = 自动用本机局域网 IP:8899；也可以在面板「设置」里改
+      # RAIDMON_PANEL_URL: http://<NAS_IP>:8899
+      # 更新源与告警通道都可以在面板「设置」里改（存到 data/config.json）；
+      # 想用环境变量兜底也行，文件里有值时以文件为准。
+      # RAIDMON_UPDATE_URL: http://<NAS_IP>:18080/raidmon/latest.json
+      # RAIDMON_WEBHOOK_URL: https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=xxx
+    volumes:
+      # 配置（config.json）、更新缓存与在线更新下来的运行时二进制都在这里
+      - ./data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8899/healthz"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

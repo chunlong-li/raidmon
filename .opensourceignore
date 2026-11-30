@@ -1,0 +1,6 @@
+# 开源导出额外排除（一行一个通配）
+AGENTS.md
+scripts/dev-deploy.sh
+docs/TO-*.md
+web/sponsor/*.png
+bin/

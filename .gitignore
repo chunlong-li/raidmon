@@ -1,0 +1,4 @@
+bin/
+/raidmon
+*.tar.gz
+*.log

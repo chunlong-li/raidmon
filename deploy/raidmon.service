@@ -1,0 +1,20 @@
+[Unit]
+Description=raidmon - LSI MegaRAID read-only monitor
+Documentation=file:///vol1/1000/开发/raidmon/README.md
+After=network-online.target
+Wants=network-online.target
+# 部署目录在 /vol1 上，等挂载完成再启动
+RequiresMountsFor=/vol1/1000/Docker/raidmon
+
+[Service]
+Type=simple
+User=root
+ExecStart=/vol1/1000/Docker/raidmon/raidmon -listen :8899 -storcli /vol1/1000/Docker/raidmon/storcli64
+Restart=always
+RestartSec=5
+Nice=5
+# 只读查询，磁盘 IO 让位给业务
+IOSchedulingClass=idle
+
+[Install]
+WantedBy=multi-user.target
