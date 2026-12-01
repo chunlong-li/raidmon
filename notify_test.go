@@ -531,3 +531,71 @@ func TestWriteWhitelist(t *testing.T) {
 		}
 	}
 }
+
+func TestVDSetPolicyWhitelist(t *testing.T) {
+	allow := [][]string{
+		{"/c0/v0", "set", "rdcache=NoRA"},
+		{"/c0/v0", "set", "wrcache=WB"},
+		{"/c0/v0", "set", "wrcache=WT", "rdcache=RA", "iopolicy=Direct", "pdcache=Default"},
+	}
+	for _, a := range allow {
+		if !allowedWrite(normalizeWriteArgs(a)) {
+			t.Fatalf("应放行却拒绝: %v", a)
+		}
+	}
+	deny := [][]string{
+		{"/c0/v0", "set", "name=hack"},
+		{"/c0/v0", "set", "bootdrive=on"},
+		{"/c0/v0", "set", "accesspolicy=RO"},
+		{"/c0/v0", "set", "hidden=on"},
+	}
+	for _, a := range deny {
+		if allowedWrite(normalizeWriteArgs(a)) {
+			t.Fatalf("应拒绝却放行: %v", a)
+		}
+	}
+}
+
+func TestVDMigrateWhitelist(t *testing.T) {
+	allow := [][]string{
+		{"/c0/v0", "start", "migrate", "type=raid6", "option=add", "drives=16:2,16:7"},
+		{"/c0/v0", "start", "migrate", "type=raid5", "option=add", "drives=16:3"},
+	}
+	for _, a := range allow {
+		if !allowedWrite(normalizeWriteArgs(a)) {
+			t.Fatalf("应放行却拒绝: %v", a)
+		}
+	}
+	deny := [][]string{
+		{"/c0/v0", "start", "migrate", "type=raid6", "option=remove", "drives=16:0"},
+		{"/c0/v0", "start", "migrate", "type=raid6"},
+		{"/c0/v0", "expand", "Size=100"},
+	}
+	for _, a := range deny {
+		if allowedWrite(normalizeWriteArgs(a)) {
+			t.Fatalf("应拒绝却放行: %v", a)
+		}
+	}
+}
+
+func TestPDReplaceWhitelist(t *testing.T) {
+	allow := [][]string{
+		{"/c0/e16/s2", "start", "rebuild"},
+		{"/c0/e16/s2", "start", "copyback", "target=16:0"},
+	}
+	for _, a := range allow {
+		if !allowedWrite(normalizeWriteArgs(a)) {
+			t.Fatalf("应放行却拒绝: %v", a)
+		}
+	}
+	deny := [][]string{
+		{"/c0/e16/s2", "start", "rebuild", "force"},
+		{"/c0/e16/s2", "start", "copyback"},
+		{"/c0/e16", "start", "rebuild"},
+	}
+	for _, a := range deny {
+		if allowedWrite(normalizeWriteArgs(a)) {
+			t.Fatalf("应拒绝却放行: %v", a)
+		}
+	}
+}

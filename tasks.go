@@ -50,7 +50,7 @@ func (a *App) driveTaskStatus(ctx context.Context, eid, slot int, kind string) (
 
 // handleTasks 巡检模式、重建速率、每块盘的巡检/重建进度。
 func (a *App) handleTasks(w http.ResponseWriter, r *http.Request) {
-	snap, err := a.current()
+	snap, err := a.readySnap(r.Context())
 	if err != nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"ok": false, "error": err.Error()})
 		return
@@ -169,7 +169,7 @@ func (a *App) handleTask(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		{
-			snap, err := a.current()
+			snap, err := a.readySnap(r.Context())
 			if err != nil {
 				writeJSON(w, http.StatusServiceUnavailable, map[string]any{"ok": false, "error": err.Error()})
 				return

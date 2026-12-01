@@ -654,6 +654,16 @@ func vdCapacity(level int, minBytes int64, n int) int64 {
 	return 0
 }
 
+// readySnap 取快照；如果刚启动还没采集到有效数据（控制器/盘都空），同步补一次。
+func (a *App) readySnap(ctx context.Context) (*Snapshot, error) {
+	snap, err := a.current()
+	if err == nil && snap != nil && (snap.Controller.Model != "" || len(snap.PDs) > 0 || len(snap.VDs) > 0) {
+		return snap, nil
+	}
+	a.refresh(ctx)
+	return a.current()
+}
+
 // refreshUntil 反复采集直到条件满足（建阵列/导入/清除后，控制器要一两秒才反映）。
 func (a *App) refreshUntil(ctx context.Context, timeout time.Duration, cond func(*Snapshot) bool) {
 	deadline := time.Now().Add(timeout)

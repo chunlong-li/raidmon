@@ -538,6 +538,9 @@ body.sponsor-open {
     <div class="sechead">
       <h3>虚拟磁盘</h3><span class="cnt" id="vdCnt"></span>
       <span style="margin-left:auto;display:flex;gap:6px">
+        <button id="btnReplace">换盘 / 回拷…</button>
+        <button id="btnExpand">扩容…</button>
+        <button id="btnPolicy">缓存策略…</button>
         <button id="btnTasks">巡检 / 重建…</button>
         <button id="btnSpare">热备盘…</button>
         <button id="btnCC">一致性校验…</button>
@@ -631,6 +634,60 @@ body.sponsor-open {
     <div class="res" id="delOut"></div>
   </div>
 </div>
+<div class="modal" id="replaceModal" style="width:min(720px,93vw)">
+  <div class="mh"><h4>换盘 / 回拷</h4><button class="close" id="replaceClose">关闭</button></div>
+  <div class="mb">
+    <div class="grp" style="margin-top:0">阵列状态</div>
+    <div id="replaceProblems" style="border:1px solid var(--line);border-radius:8px;overflow:hidden"></div>
+    <div class="grp">新盘（未配置可用）</div>
+    <div id="replaceFree" style="border:1px solid var(--line);border-radius:8px;overflow:hidden"></div>
+    <div class="fld" style="margin-top:8px"><label>动作</label>
+      <select id="replaceOp">
+        <option value="rebuild">用新盘开始重建（阵列缺盘时）</option>
+        <option value="copyback">把盘上数据回拷到新盘（恢复原槽位）</option>
+      </select>
+    </div>
+    <div class="fld" id="replaceSourceWrap"><label>回拷源盘（在线盘或热备）</label><select id="replaceSource"></select></div>
+    <div class="fld"><label>目标盘（未配置可用）</label><select id="replaceTarget"></select></div>
+    <div class="fld"><label>手输确认短语</label>
+      <input type="text" id="replaceConfirm" autocomplete="off" placeholder="按提示手输">
+      <div class="hint" id="replacePhrase">—</div>
+    </div>
+    <div class="actions">
+      <button id="replaceDry">仅预检</button>
+      <button id="replaceGo" class="danger">确认执行</button>
+    </div>
+    <div class="res" id="replaceOut"></div>
+  </div>
+</div>
+<div class="modal" id="expandModal" style="width:min(720px,93vw)">
+  <div class="mh"><h4>阵列扩容（加盘）</h4><button class="close" id="expandClose">关闭</button></div>
+  <div class="mb">
+    <div class="hint">把未配置的盘加进现有阵列，后台重建式扩容；期间阵列可用但会变慢，完成后容量变大（可能还需用满）。</div>
+    <div class="fld"><label>选择阵列</label><select id="expandVd"></select></div>
+    <div class="fld"><label>可加入的盘（只列未配置可用）</label>
+      <div id="expandFree" style="border:1px solid var(--line);border-radius:8px;max-height:180px;overflow:auto"></div>
+    </div>
+    <div class="hint" id="expandPreview">选盘后显示预估</div>
+    <div class="fld"><label>手输确认短语</label>
+      <input type="text" id="expandConfirm" autocomplete="off" placeholder="按提示手输">
+      <div class="hint" id="expandPhrase">—</div>
+    </div>
+    <div class="actions">
+      <button id="expandDry">仅预检</button>
+      <button id="expandGo" class="danger">确认扩容</button>
+    </div>
+    <div class="res" id="expandOut"></div>
+  </div>
+</div>
+<div class="modal" id="policyModal" style="width:min(760px,94vw)">
+  <div class="mh"><h4>阵列缓存策略</h4><button class="close" id="policyClose">关闭</button></div>
+  <div class="mb">
+    <div class="hint">在线调整，立即生效、可随时改回。写回（WB）更快但依赖电池/掉电保护；写穿（WT）更保守。</div>
+    <div id="policyList"></div>
+    <div class="res" id="policyOut"></div>
+  </div>
+</div>
 <div class="modal" id="taskModal" style="width:min(720px,93vw)">
   <div class="mh"><h4>巡检 / 重建</h4><button class="close" id="taskClose">关闭</button></div>
   <div class="mb">
@@ -705,6 +762,7 @@ body.sponsor-open {
       <div style="display:flex;gap:8px;margin-top:8px;align-items:center">
         <input id="vdForeignConfirm" type="text" placeholder="确定导入旧阵列" style="flex:1;background:#0d141b;border:1px solid var(--line);color:var(--txt);border-radius:8px;padding:6px 10px">
         <button id="vdImport">导入旧阵列（推荐）</button>
+        <button id="vdPreview">导入预览</button>
         <button id="vdClear" class="danger" style="display:none">清除外部配置</button>
       </div>
       <label style="display:flex;gap:8px;align-items:center;margin-top:8px;color:#cdd9e6">
@@ -1299,6 +1357,181 @@ async function delSubmit(dry){
 
 
 
+
+
+
+// ---------------- 换盘 / 回拷 ----------------
+let replaceData = null;
+function replacePhrase(){
+  const op = $('#replaceOp').value;
+  const tgt = $('#replaceTarget').value || '';
+  if(!tgt) return '先选盘';
+  if(op === 'rebuild') return '确定在'+tgt+'上开始重建';
+  const src = $('#replaceSource').value || '';
+  return src ? ('确定把'+src+'回拷到'+tgt) : '先选源盘';
+}
+function replacePreview(){
+  $('#replaceSourceWrap').style.display = ($('#replaceOp').value === 'copyback') ? '' : 'none';
+  $('#replacePhrase').textContent = replacePhrase();
+}
+async function openReplace(){
+  const r = await fetch('/api/maintenance/replace').then(x=>x.json());
+  if(!r.ok){ toast('读取失败：'+(r.error||'')); return; }
+  if(!r.maintenance){ toast('先到「设置 → 维护模式」打开维护模式'); return; }
+  replaceData = r;
+  const pb = $('#replaceProblems');
+  pb.innerHTML = (r.problems&&r.problems.length)
+    ? r.problems.map(v=>'<div style="padding:9px 12px;border-bottom:1px solid #1b242e">'
+        + '<b>'+esc(v.dg+'/'+v.vd)+'</b>　'+esc(v.level)+'　<span class="err">'+esc(v.state)+'</span>'
+        + (v.bad&&v.bad.length?('<div class="dim">缺盘/离线：'+v.bad.map(d=>esc(d.eid+':'+d.slot)).join('、')+'</div>'):'')
+        + (v.rebuilding&&v.rebuilding.length?('<div class="dim">重建中：'+v.rebuilding.map(d=>esc(d.eid+':'+d.slot)).join('、')+'</div>'):'')
+        + '</div>').join('')
+    : '<div style="padding:10px 12px" class="dim">所有阵列正常，没有缺盘</div>';
+  const tgt = $('#replaceTarget');
+  tgt.innerHTML = (r.free&&r.free.length)
+    ? r.free.map(f=>'<option value="'+f.eid+':'+f.slot+'">'+esc(f.eid+':'+f.slot+' '+f.size+' '+(f.model||''))+'</option>').join('')
+    : '<option value="">没有未配置可用的盘</option>';
+  const src = $('#replaceSource');
+  const srcList = [];
+  ((replaceData.problems)||[]).forEach(v=>{ if(v.rebuilding) v.rebuilding.forEach(d=>srcList.push(d)); });
+  (r.spares||[]).forEach(d=>srcList.push(d));
+  src.innerHTML = srcList.length
+    ? srcList.map(d=>'<option value="'+d.eid+':'+d.slot+'">'+esc(d.eid+':'+d.slot+' '+d.stateCn+' '+(d.model||''))+'</option>').join('')
+    : '<option value="">没有可作为回拷源的盘（在线/热备）</option>';
+  $('#replaceConfirm').value=''; $('#replaceOut').textContent='';
+  replacePreview();
+  $('#replaceModal').classList.add('on'); $('#mask').classList.add('on');
+}
+async function replaceSubmit(dry){
+  const op = $('#replaceOp').value;
+  const tgt = ($('#replaceTarget').value||'').split(':').map(Number);
+  if(!tgt.length || !$('#replaceTarget').value){ toast('没有可用的新盘'); return; }
+  const body = {op: op, eid: tgt[0], slot: tgt[1], confirm: ($('#replaceConfirm').value||'').trim(), dryRun: !!dry};
+  if(op === 'copyback'){
+    const src = ($('#replaceSource').value||'').split(':').map(Number);
+    if(!$('#replaceSource').value){ toast('先选源盘'); return; }
+    body.eid = src[0]; body.slot = src[1];
+    body.targetEid = tgt[0]; body.targetSlot = tgt[1];
+  }
+  const r = await postJSON('/api/maintenance/replace-do', body);
+  if(!r.ok){ $('#replaceOut').textContent = '失败：'+(r.error||''); toast('失败：'+(r.error||'')); return; }
+  $('#replaceOut').textContent = r.data.message||'完成';
+  toast(r.data.message||'完成');
+  if(!dry){ await hardRefresh(); $('#replaceModal').classList.remove('on'); $('#mask').classList.remove('on'); }
+}
+
+// ---------------- 阵列扩容 ----------------
+let expandData = null;
+function expandPicked(){
+  return [...document.querySelectorAll('#expandFree input:checked')].map(c=>({eid:+c.dataset.eid, slot:+c.dataset.slot}));
+}
+function expandPhrase(){
+  const vd = $('#expandVd').value;                 // "dg/vd"
+  const sel = expandPicked();
+  return sel.length ? ('确定给阵列'+vd+'加盘扩容 '+sel.map(d=>d.eid+':'+d.slot).join(',')) : '先选盘';
+}
+function expandPreview(){
+  const p = expandPicked();
+  const [dg,vd] = ($('#expandVd').value||'0/0').split('/').map(Number);
+  const v = ((expandData&&expandData.vds)||[]).find(x=>x.dg===dg&&x.vd===vd);
+  if(!v){ $('#expandPreview').textContent='—'; return; }
+  const lv = parseInt((v.level||'').replace('RAID',''),10) || 0;
+  const sel = (expandData.free||[]).filter(f=>p.some(x=>x.eid===f.eid&&x.slot===f.slot));
+  const sizes = sel.map(f=>f.sizeBytes).filter(Boolean);
+  const newMin = sizes.length ? Math.min(v.minBytes, ...sizes) : v.minBytes;
+  const n = v.members + p.length;
+  const f = {0:n, 1:Math.floor(n/2), 5:Math.max(0,n-1), 6:Math.max(0,n-2), 10:Math.floor(n/2)}[lv] || 0;
+  const cap = newMin * f;
+  $('#expandPreview').innerHTML = '当前 '+v.members+' 块 · '+esc(v.size)
+    + '　→　加 '+p.length+' 块后 '+n+' 块' + (cap?('，可用容量约 <b>'+vdHuman(cap)+'</b>'):'')
+    + ((v.migrate)?('　<span class="err">有扩容在进行：'+esc(v.migrate)+'</span>'):'');
+  $('#expandPhrase').textContent = expandPhrase();
+}
+async function openExpand(){
+  const r = await fetch('/api/maintenance/expand').then(x=>x.json());
+  if(!r.ok){ toast('读取失败：'+(r.error||'')); return; }
+  if(!r.maintenance){ toast('先到「设置 → 维护模式」打开维护模式'); return; }
+  expandData = r;
+  $('#expandVd').innerHTML = (r.vds||[]).map(v=>'<option value="'+v.dg+'/'+v.vd+'">'+esc(v.dg+'/'+v.vd+' '+v.level+' '+v.size+'（'+v.members+' 块）')+'</option>').join('') || '<option value="">没有阵列</option>';
+  const box = $('#expandFree');
+  box.innerHTML = (r.free&&r.free.length)
+    ? r.free.map(f=>'<label style="display:flex;gap:10px;align-items:center;padding:9px 12px;border-bottom:1px solid #1b242e">'
+        + '<input type="checkbox" data-eid="'+f.eid+'" data-slot="'+f.slot+'">'
+        + '<span style="flex:1">'+esc(f.eid+':'+f.slot)+'　'+esc(f.model||'')+'</span>'
+        + '<span class="dim">'+esc(f.size)+'</span></label>').join('')
+    : '<div style="padding:10px 12px" class="dim">没有「未配置可用」的盘，插上盘再试</div>';
+  box.querySelectorAll('input').forEach(c=>c.onchange=expandPreview);
+  $('#expandVd').onchange = expandPreview;
+  $('#expandConfirm').value=''; $('#expandOut').textContent='';
+  expandPreview();
+  $('#expandModal').classList.add('on'); $('#mask').classList.add('on');
+}
+async function expandSubmit(dry){
+  const [dg,vd] = ($('#expandVd').value||'0/0').split('/').map(Number);
+  const sel = expandPicked();
+  if(!sel.length){ toast('先选盘'); return; }
+  const body = {vd: vd, drives: sel, confirm: ($('#expandConfirm').value||'').trim(), dryRun: !!dry};
+  const r = await postJSON('/api/maintenance/expand-do', body);
+  if(!r.ok){ $('#expandOut').textContent = '失败：'+(r.error||''); toast('失败：'+(r.error||'')); return; }
+  $('#expandOut').textContent = (r.data.message||'完成') + (r.data.plan? ('\n命令：'+r.data.plan.command):'');
+  toast(r.data.message||'完成');
+  if(!dry){ await hardRefresh(); $('#expandModal').classList.remove('on'); $('#mask').classList.remove('on'); }
+}
+
+// ---------------- 阵列缓存策略 ----------------
+function sel(id, opts, cur){
+  return '<select id="'+id+'">' + opts.map(o=>'<option value="'+o[0]+'"'+(o[0]===cur?' selected':'')+'>'+esc(o[1])+'</option>').join('') + '</select>';
+}
+async function openPolicy(){
+  const r = await fetch('/api/maintenance/vd-policy').then(x=>x.json());
+  if(!r.ok){ toast('读取失败：'+(r.error||'')); return; }
+  if(!r.maintenance){ toast('先到「设置 → 维护模式」打开维护模式'); return; }
+  const box = $('#policyList');
+  if(!r.vds || !r.vds.length){ box.innerHTML = '<div class="dim" style="padding:10px">没有虚拟磁盘</div>'; }
+  else {
+    box.innerHTML = r.vds.map(v=>{
+      const id = 'vp'+v.dg+'_'+v.vd;
+      return '<div style="border:1px solid var(--line);border-radius:8px;padding:10px;margin-bottom:8px">'
+        + '<div style="margin-bottom:6px"><b>'+esc(v.dg+'/'+v.vd)+'</b>　'+esc(v.level)+'　'+esc(v.size)+'　<span class="dim">条带 '+esc(v.strip||'-')+'　当前 '+esc(v.cache||'-')+'</span></div>'
+        + '<div class="fld2"><div class="fld"><label>写缓存</label>'+sel(id+'_w', [['WB','写回 WB（默认）'],['WT','写穿 WT'],['AWB','始终写回 AWB']], v.writeCache||'WB')+'</div>'
+        + '<div class="fld"><label>读预读</label>'+sel(id+'_r', [['RA','预读 RA'],['NoRA','不预读 NoRA']], v.readCache==='NR'?'NoRA':'RA')+'</div></div>'
+        + '<div class="fld2"><div class="fld"><label>IO 策略</label>'+sel(id+'_io', [['Direct','直读 Direct'],['Cached','缓存 Cached']], v.ioPolicy==='C'?'Cached':'Direct')+'</div>'
+        + '<div class="fld"><label>盘缓存</label>'+sel(id+'_pd', [['Default','盘默认'],['On','开'],['Off','关']], (v.pdPolicy||'').indexOf('Default')>=0?'Default':((v.pdPolicy||'').indexOf('Off')>=0?'Off':'On'))+'</div></div>'
+        + '<div class="actions"><button data-vdsave="'+v.dg+'/'+v.vd+'" data-id="'+id+'">保存这个阵列的策略</button></div>'
+        + '</div>';
+    }).join('');
+    box.querySelectorAll('button[data-vdsave]').forEach(b=>{
+      b.onclick = ()=>savePolicy(b.dataset.vdsave, b.dataset.id);
+    });
+  }
+  $('#policyOut').textContent='';
+  $('#policyModal').classList.add('on'); $('#mask').classList.add('on');
+}
+async function savePolicy(label, id){
+  const vd = parseInt(label.split('/')[1], 10);
+  const body = {
+    vd: vd,
+    write: $('#'+id+'_w').value,
+    read: $('#'+id+'_r').value,
+    io: $('#'+id+'_io').value,
+    pd: $('#'+id+'_pd').value,
+  };
+  const phrase = '确定调整阵列' + label + '的策略';
+  const ok = await askConfirm({
+    title: '调整阵列 ' + label + ' 的缓存策略',
+    body: '写缓存：<b>'+esc(body.write)+'</b>　读预读：'+esc(body.read)+'　IO：'+esc(body.io)+'　盘缓存：'+esc(body.pd)
+      + '<br><br>立即生效，不影响数据；写穿/关缓存会更慢但更保守。',
+    phrase
+  });
+  if(!ok) return;
+  body.confirm = phrase;
+  const r = await postJSON('/api/maintenance/vd-policy-set', body);
+  if(!r.ok){ $('#policyOut').textContent = '失败：'+(r.error||''); toast('失败：'+(r.error||'')); return; }
+  toast(r.data.message||'已调整');
+  await hardRefresh();
+  await openPolicy();
+}
+
 // ---------------- 巡检 / 重建 ----------------
 let taskData = null;
 const TASK_PHRASE = {
@@ -1538,6 +1771,12 @@ async function vdLoadForeign(){
   $('#vdImport').textContent = r.importable ? '导入旧阵列（推荐）' : '尝试导入旧阵列';
   $('#vdClear').style.display = r.importable ? 'none' : '';
   $('#vdForeignConfirm').placeholder = r.importable ? '手输 确定导入旧阵列' : '手输 确定清除旧配置';
+}
+async function vdImportPreview(){
+  const r = await postJSON('/api/maintenance/import-foreign', {confirm: '确定导入旧阵列', dryRun: true});
+  showCmd('导入预览（未执行）', esc(r.ok ? (r.data.message||'预览完成') : (r.error||'预览失败'))
+    + '<br><br>下面是 storcli 认为导入后会变成的样子：', '');
+  if(r.ok && r.data.output){ $('#cmdText').value = r.data.output; }
 }
 async function vdForeignAction(kind){
   const phrase = kind === 'import' ? '确定导入旧阵列' : '确定清除旧配置';
@@ -1849,6 +2088,19 @@ function collectSettings(){
 $('#btnSettings').onclick = openSettings;
 $('#btnCreateVd').onclick = vdOpen;
 $('#btnCC').onclick = openCC;
+$('#btnReplace').onclick = openReplace;
+$('#replaceClose').onclick = ()=>{ $('#replaceModal').classList.remove('on'); $('#mask').classList.remove('on'); };
+$('#replaceOp').onchange = replacePreview;
+$('#replaceTarget').onchange = replacePreview;
+$('#replaceSource').onchange = replacePreview;
+$('#replaceDry').onclick = ()=>replaceSubmit(true);
+$('#replaceGo').onclick = ()=>replaceSubmit(false);
+$('#btnExpand').onclick = openExpand;
+$('#expandClose').onclick = ()=>{ $('#expandModal').classList.remove('on'); $('#mask').classList.remove('on'); };
+$('#expandDry').onclick = ()=>expandSubmit(true);
+$('#expandGo').onclick = ()=>expandSubmit(false);
+$('#btnPolicy').onclick = openPolicy;
+$('#policyClose').onclick = ()=>{ $('#policyModal').classList.remove('on'); $('#mask').classList.remove('on'); };
 $('#btnTasks').onclick = openTasks;
 $('#taskClose').onclick = ()=>{ $('#taskModal').classList.remove('on'); $('#mask').classList.remove('on'); };
 $('#taskPrStart').onclick = ()=>taskAction('patrol-start');
@@ -1878,6 +2130,7 @@ $('#vdClose').onclick = ()=>{ $('#vdModal').classList.remove('on'); $('#mask').c
 ['#vdLevel','#vdStrip','#vdWp','#vdRp'].forEach(sel=>{ const e=$(sel); if(e) e.onchange = vdRefreshPreview; });
 $('#vdClearThenCreate').onchange = ()=>{ vdOpen(true); };
 $('#vdImport').onclick = ()=>vdForeignAction('import');
+$('#vdPreview').onclick = ()=>vdImportPreview();
 $('#vdClear').onclick = ()=>vdForeignAction('clear');
 $('#vdDry').onclick = ()=>vdSubmit(true);
 $('#vdGo').onclick = ()=>vdSubmit(false);

@@ -14,7 +14,7 @@ import (
 
 // handleSpares 返回可设为热备的盘、现有热备、以及可选的阵列。
 func (a *App) handleSpares(w http.ResponseWriter, r *http.Request) {
-	snap, err := a.current()
+	snap, err := a.readySnap(r.Context())
 	if err != nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"ok": false, "error": err.Error()})
 		return
@@ -90,7 +90,7 @@ func (a *App) handleSpare(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "请求格式错误"})
 		return
 	}
-	snap, err := a.current()
+	snap, err := a.readySnap(r.Context())
 	if err != nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"ok": false, "error": err.Error()})
 		return
