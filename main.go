@@ -198,7 +198,13 @@ func main() {
 	mux.HandleFunc("/api/maintenance/foreign", app.handleForeign)
 	mux.HandleFunc("/api/config/export", app.handleConfigExport)
 	mux.HandleFunc("/api/maintenance/cc", app.handleCC)
+	mux.HandleFunc("/api/maintenance/tasks", app.handleTasks)
+	mux.HandleFunc("/api/maintenance/task", app.handleTask)
+	mux.HandleFunc("/api/maintenance/spares", app.handleSpares)
+	mux.HandleFunc("/api/maintenance/spare", app.handleSpare)
 	mux.HandleFunc("/api/maintenance/cc-status", app.handleCCStatus)
+	mux.HandleFunc("/api/sponsor/state", app.handleSponsorState)
+	mux.HandleFunc("/api/sponsor/seen", app.handleSponsorSeen)
 	mux.HandleFunc("/api/maintenance/vds", app.handleVDs)
 	mux.HandleFunc("/api/maintenance/delete-vd", app.handleDeleteVD)
 	mux.HandleFunc("/api/maintenance/import-foreign", app.handleImportForeign)
@@ -363,11 +369,24 @@ func (a *App) refresh(ctx context.Context) {
 		log.Printf("采集失败: %v", err)
 		return
 	}
-	// 首次刷新时同步补一次 SMART，避免界面/判定缺字段
-	if a.sm != nil && a.sm.Enabled && a.sm.LastRefresh().IsZero() && len(snap.PDs) > 0 {
-		a.sm.Refresh(rctx, snap.PDs)
-		a.sm.Merge(snap.PDs)
-		snap.Health = evaluateHealth(snap)
+	// SMART：首次采集同步补一次；之后有盘缺数据（个别盘偶尔读不到）也补，最多 2 分钟一次
+	if a.sm != nil && a.sm.Enabled && len(snap.PDs) > 0 {
+		need := a.sm.LastRefresh().IsZero() || time.Since(a.sm.LastRefresh()) >= a.sm.Interval
+		if !need && time.Since(a.sm.LastRefresh()) >= 2*time.Minute {
+			a.sm.Merge(snap.PDs)
+			for i := range snap.PDs {
+				if snap.PDs[i].DID > 0 && snap.PDs[i].PowerOnHours == nil && snap.PDs[i].SMARTAvail {
+					a.sm.Refresh(rctx, snap.PDs)
+					a.sm.Merge(snap.PDs)
+					snap.Health = evaluateHealth(snap)
+					break
+				}
+			}
+		} else if need {
+			a.sm.Refresh(rctx, snap.PDs)
+			a.sm.Merge(snap.PDs)
+			snap.Health = evaluateHealth(snap)
+		}
 	}
 	if at := a.sm.LastRefresh(); !at.IsZero() {
 		t := at

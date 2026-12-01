@@ -102,6 +102,15 @@ var writeVerbs = []string{
 	"fall del",    // 同上（storcli 别名）
 	// 取消阵列的命令形如 /c0/vN delete，由 reVDDelete 精确放行；这里不写 "delete vd"
 	"start initialization", // 取消阵列后清除数据（成员盘初始化）
+	"set patrolread",       // 巡检计划/周期
+	"start patrolread",     // 巡检
+	"stop patrolread",
+	"pause patrolread",
+	"resume patrolread",
+	"stop rebuild",         // 停止重建
+	"set rebuildrate",      // 重建速率
+	"add hotsparedrive",    // 设置热备
+	"delete hotsparedrive", // 取消热备
 	"start cc",             // 启动一致性校验
 	"stop cc",              // 停止一致性校验
 }

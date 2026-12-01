@@ -4,3 +4,4 @@ scripts/dev-deploy.sh
 docs/TO-*.md
 web/sponsor/*.png
 bin/
+raidmon

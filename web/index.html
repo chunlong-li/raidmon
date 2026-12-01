@@ -538,6 +538,8 @@ body.sponsor-open {
     <div class="sechead">
       <h3>虚拟磁盘</h3><span class="cnt" id="vdCnt"></span>
       <span style="margin-left:auto;display:flex;gap:6px">
+        <button id="btnTasks">巡检 / 重建…</button>
+        <button id="btnSpare">热备盘…</button>
         <button id="btnCC">一致性校验…</button>
         <button id="btnExpBin">导出配置</button>
         <button id="btnExpTxt">导出摘要</button>
@@ -627,6 +629,63 @@ body.sponsor-open {
       <button id="delGo" class="danger">确认取消</button>
     </div>
     <div class="res" id="delOut"></div>
+  </div>
+</div>
+<div class="modal" id="taskModal" style="width:min(720px,93vw)">
+  <div class="mh"><h4>巡检 / 重建</h4><button class="close" id="taskClose">关闭</button></div>
+  <div class="mb">
+    <div class="grp" style="margin-top:0">巡检（Patrol Read）</div>
+    <div id="taskPatrol" style="border:1px solid var(--line);border-radius:8px;overflow:hidden"></div>
+    <div class="fld2" style="margin-top:8px">
+      <div class="fld"><label>巡检周期（小时）</label><input type="number" id="taskPrDelay" min="1" max="720" step="24"></div>
+      <div class="fld"><label>巡检计划</label>
+        <div style="display:flex;gap:6px">
+          <button id="taskPrModeAuto">自动</button>
+          <button id="taskPrModeManual">手动</button>
+          <button id="taskPrModeOff">关闭</button>
+        </div>
+      </div>
+    </div>
+    <div class="actions" style="margin-top:4px">
+      <button id="taskPrDelaySet">设置周期</button>
+    </div>
+    <div class="actions" style="margin-top:8px">
+      <button id="taskPrStart">开始巡检</button>
+      <button id="taskPrPause">暂停</button>
+      <button id="taskPrResume">恢复</button>
+      <button id="taskPrStop" class="danger">停止巡检</button>
+    </div>
+    <div class="grp">重建</div>
+    <div id="taskRebuild" style="border:1px solid var(--line);border-radius:8px;overflow:hidden"></div>
+    <div class="grp">重建速率</div>
+    <div class="fld2">
+      <div class="fld"><label>速率（0–100，%）</label><input type="number" id="taskRate" min="0" max="100" step="5"></div>
+      <div class="fld"><label>&nbsp;</label><button id="taskRateSet">设置速率</button></div>
+    </div>
+    <div class="hint" id="taskHint">维护模式关闭时不能操作。</div>
+    <div class="res" id="taskOut"></div>
+  </div>
+</div>
+<div class="modal" id="spareModal" style="width:min(700px,93vw)">
+  <div class="mh"><h4>热备盘</h4><button class="close" id="spareClose">关闭</button></div>
+  <div class="mb">
+    <div class="hint" style="margin-bottom:6px">热备盘平时闲着，阵列里某块盘坏了会自动顶上去重建；容量不能小于阵列成员。</div>
+    <div class="grp" style="margin-top:4px">当前热备</div>
+    <div id="spareList" style="border:1px solid var(--line);border-radius:8px;overflow:hidden"></div>
+    <div class="grp" style="margin-top:10px">可设为热备的盘</div>
+    <div id="spareFree" style="border:1px solid var(--line);border-radius:8px;overflow:hidden"></div>
+    <div class="fld" style="margin-top:10px"><label>作用范围</label>
+      <select id="spareScope"></select>
+    </div>
+    <div class="fld"><label>手输确认短语</label>
+      <input type="text" id="spareConfirm" autocomplete="off" placeholder="按提示手输">
+      <div class="hint" id="sparePhrase">—</div>
+    </div>
+    <div class="actions">
+      <button id="spareDry">仅预检</button>
+      <button id="spareGo">确认设置</button>
+    </div>
+    <div class="res" id="spareOut"></div>
   </div>
 </div>
 <div class="modal" id="ccModal" style="width:min(680px,92vw)">
@@ -817,7 +876,7 @@ body.sponsor-open {
   <span class="sponsor-fab-text"><i>赞</i><i>助</i><i>作</i><i>者</i></span>
 </button>
 
-<dialog class="sponsor-modal" data-theme="dark" id="sponsorDialog" aria-labelledby="sponsorTitle" data-auto-open="true" data-storage-key="raidmon_sponsor_shown_v1">
+<dialog class="sponsor-modal" data-theme="dark" id="sponsorDialog" aria-labelledby="sponsorTitle" data-auto-open="false" data-storage-key="raidmon_sponsor_shown_v1">
   <form method="dialog" class="sponsor-modal-close-form">
     <button class="sponsor-modal-close" type="submit" aria-label="关闭赞助弹窗">✕</button>
   </form>
@@ -1052,7 +1111,8 @@ function openDetail(p){
     ['Shield 计数', nz(p.shieldCount)],
   ]) + '</div>';
 
-  const hasSmart = p.powerOnHours!=null || p.reallocated!=null || p.udmaCrc!=null || p.smartHealth;
+  const smartPending = p.powerOnHours==null && !p.smartHealth && p.smartAvail !== false;
+  const hasSmart = !smartPending && (p.powerOnHours!=null || p.reallocated!=null || p.udmaCrc!=null || p.smartHealth);
   if(hasSmart){
     const v = x => x==null?'-':x;
     const errN = (x)=> x>0 ? '<span class="err">'+x+'</span>' : String(x==null?'-':x);
@@ -1089,6 +1149,8 @@ function openDetail(p){
       ];
     }
     html += '<div class="grp">SMART（smartctl 直通 · '+(p.isSas?'SAS':'SATA')+'）</div><div class="kv">' + rows(rows2) + '</div>';
+  } else if(smartPending){
+    html += '<div class="grp">SMART</div><div class="kv"><div class="k">状态</div><div class="v dim">正在读取…（个别盘偶尔读不到，会自动重试；也可点右上角「刷新」）</div></div>';
   }
 
   // 维护操作（写操作，需维护模式）
@@ -1233,6 +1295,140 @@ async function delSubmit(dry){
     await hardRefresh();
     $('#delModal').classList.remove('on'); $('#mask').classList.remove('on');
   }
+}
+
+
+
+// ---------------- 巡检 / 重建 ----------------
+let taskData = null;
+const TASK_PHRASE = {
+  'patrol-start':'确定开始巡检','patrol-stop':'确定停止巡检',
+  'patrol-pause':'确定暂停巡检','patrol-resume':'确定恢复巡检',
+};
+function taskRow(d, kind){
+  const st = d.statusCn || d.status || '-';
+  const pr = d.progress && d.progress !== '-' ? (' · '+d.progress+'%') : '';
+  const eta = d.eta && d.eta !== '-' ? (' · 剩余 '+d.eta) : '';
+  return '<div style="display:flex;gap:10px;align-items:center;padding:9px 12px;border-bottom:1px solid #1b242e">'
+    + '<span style="flex:1">'+esc(d.eid+':'+d.slot)+'</span>'
+    + '<span class="dim">'+esc(st)+pr+eta+'</span>'
+    + (kind==='rebuild' ? '<button class="danger" data-rbstop="'+d.eid+':'+d.slot+'">停止重建</button>' : '')
+    + '</div>';
+}
+async function openTasks(){
+  const r = await fetch('/api/maintenance/tasks').then(x=>x.json());
+  if(!r.ok){ toast('读取失败：'+(r.error||'')); return; }
+  if(!r.maintenance){ toast('先到「设置 → 维护模式」打开维护模式'); return; }
+  taskData = r;
+  const modeCN = {'Auto':'自动','Manual':'手动','Disabled':'已关闭'}[r.prMode] || r.prMode || '-';
+  const prActive = /^Active/i.test(r.prState||'');
+  const stateCN = prActive ? '<span style="color:#3fb950">进行中</span>' : '已停止';
+  $('#taskPatrol').innerHTML = '<div style="padding:9px 12px;border-bottom:1px solid #1b242e"><span class="dim">巡检模式：</span>'+esc(modeCN)
+    + '　<span class="dim">当前：</span>'+stateCN+'</div>'
+    + ((r.patrol&&r.patrol.length) ? r.patrol.map(d=>taskRow(d,'patrol')).join('')
+       : '<div style="padding:9px 12px" class="dim">当前没有盘在巡检</div>');
+  $('#taskRebuild').innerHTML = (r.rebuild&&r.rebuild.length) ? r.rebuild.map(d=>taskRow(d,'rebuild')).join('')
+    : '<div style="padding:9px 12px" class="dim">没有正在重建的盘</div>';
+  $('#taskRate').value = (r.rebuildRate>=0 ? r.rebuildRate : 30);
+  $('#taskPrDelay').value = (r.prDelayHours || 168);
+  if(r.prNext){ $('#taskHint').textContent = '下次自动巡检：' + r.prNext + '　（周期 ' + (r.prDelayHours||'-') + ' 小时）'; }
+  else { $('#taskHint').textContent = '维护模式关闭时不能操作。'; }
+  $('#taskRebuild').querySelectorAll('button[data-rbstop]').forEach(b=>{
+    const [eid,slot] = b.dataset.rbstop.split(':').map(Number);
+    b.onclick = ()=>taskAction('rebuild-stop', {eid,slot});
+  });
+  $('#taskOut').textContent='';
+  $('#taskModal').classList.add('on'); $('#mask').classList.add('on');
+}
+async function taskAction(op, extra){
+  extra = extra || {};
+  let phrase;
+  if(op === 'rebuild-stop') phrase = '确定停止重建 ' + extra.eid+':'+extra.slot;
+  else if(op === 'pr-delay') phrase = '确定把巡检周期设为' + extra.rate + '小时';
+  else if(op === 'pr-mode') phrase = ({auto:'确定把巡检计划设为自动', manual:'确定把巡检计划设为手动', off:'确定关闭巡检计划'})[extra.mode];
+  else if(op === 'set-rebuildrate') phrase = '确定把重建速率设为' + extra.rate;
+  else phrase = TASK_PHRASE[op] || '确定';
+  const titles = {'patrol-start':'开始巡检','patrol-stop':'停止巡检','patrol-pause':'暂停巡检',
+                  'patrol-resume':'恢复巡检','rebuild-stop':'停止重建','set-rebuildrate':'设置重建速率',
+                  'pr-delay':'设置巡检周期','pr-mode':'设置巡检计划'};
+  const bodies = {
+    'patrol-start':'巡检会在后台读盘并检查坏道，占用一些 IO，但不会改数据。',
+    'patrol-stop':'停止后可以随时重新开始。',
+    'patrol-pause':'暂停后可恢复继续。',
+    'patrol-resume':'继续之前暂停的巡检。',
+    'rebuild-stop':'⚠ 停止重建会让阵列保持降级状态，必须尽快换盘重建，否则再坏一块就危险。',
+    'set-rebuildrate':'速率越高重建越快，但对正常读写影响越大；0 表示由控制器自动决定。',
+    'pr-delay':'周期按小时算（168 小时 = 7 天）。改完下次巡检时间会按新周期重算。',
+    'pr-mode':'自动=按周期自己跑；手动=只在你点「开始巡检」时跑；关闭=不计划。',
+  };
+  const ok = await askConfirm({title: titles[op]||op, body: bodies[op]||'', phrase});
+  if(!ok) return;
+  const r = await postJSON('/api/maintenance/task', Object.assign({op, confirm: phrase}, extra));
+  if(!r.ok){ $('#taskOut').textContent = '失败：'+(r.error||''); toast('失败：'+(r.error||'')); return; }
+  toast(r.message||r.data.message||'完成');
+  await hardRefresh();
+  await openTasks();
+}
+
+// ---------------- 热备盘 ----------------
+let spareSel = null, spareData = null;
+function sparePhrase(){
+  if(!spareSel) return '—';
+  const label = spareSel.eid+':'+spareSel.slot;
+  const scope = $('#spareScope').value;
+  return scope === 'global' ? ('确定设为全局热备 '+label) : ('确定设为阵列'+scope+'的专属热备 '+label);
+}
+async function openSpare(){
+  const r = await fetch('/api/maintenance/spares').then(x=>x.json());
+  if(!r.ok){ toast('读取失败：'+(r.error||'')); return; }
+  if(!r.maintenance){ toast('先到「设置 → 维护模式」打开维护模式'); return; }
+  spareData = r; spareSel = null;
+  const scope = $('#spareScope');
+  scope.innerHTML = '<option value="global">全局热备（所有阵列可用）</option>'
+    + (r.vds||[]).map(v=>'<option value="'+v.dg+'">仅阵列 '+v.dg+'（'+esc(v.level)+'）</option>').join('');
+  const sl = $('#spareList');
+  sl.innerHTML = (r.spares&&r.spares.length)
+    ? r.spares.map(d=>'<div style="display:flex;gap:10px;align-items:center;padding:9px 12px;border-bottom:1px solid #1b242e">'
+        + '<span style="flex:1">'+esc(d.eid+':'+d.slot)+'　'+esc(d.model||'')+'</span>'
+        + '<span class="dim">'+esc(d.stateCn)+' · '+esc(d.size)+'</span>'
+        + '<button data-delspare="'+d.eid+':'+d.slot+'">取消热备</button></div>').join('')
+    : '<div style="padding:10px 12px" class="dim">暂无热备盘</div>';
+  sl.querySelectorAll('button[data-delspare]').forEach(b=>{
+    const [eid,slot] = b.dataset.delspare.split(':').map(Number);
+    b.onclick = ()=>spareAction({eid,slot}, 'remove');
+  });
+  const sf = $('#spareFree');
+  sf.innerHTML = (r.free&&r.free.length)
+    ? r.free.map(d=>'<label style="display:flex;gap:10px;align-items:center;padding:9px 12px;border-bottom:1px solid #1b242e">'
+        + '<input type="radio" name="sparePick" data-eid="'+d.eid+'" data-slot="'+d.slot+'">'
+        + '<span style="flex:1">'+esc(d.eid+':'+d.slot)+'　'+esc(d.model||'')+'</span>'
+        + '<span class="dim">'+esc(d.size)+'</span></label>').join('')
+    : '<div style="padding:10px 12px" class="dim">没有「未配置可用」的盘</div>';
+  sf.querySelectorAll('input[type=radio]').forEach(rd=>{
+    rd.onchange = ()=>{ spareSel = {eid:+rd.dataset.eid, slot:+rd.dataset.slot}; $('#sparePhrase').textContent = sparePhrase(); };
+  });
+  $('#spareScope').onchange = ()=>{ if(spareSel) $('#sparePhrase').textContent = sparePhrase(); };
+  $('#spareConfirm').value=''; $('#spareOut').textContent='';
+  $('#sparePhrase').textContent = '先选盘';
+  $('#spareModal').classList.add('on'); $('#mask').classList.add('on');
+}
+async function spareAction(sel, op){
+  let dg = -1;
+  let phrase;
+  if(op === 'remove'){ phrase = '确定取消热备 ' + sel.eid+':'+sel.slot; }
+  else {
+    const scope = $('#spareScope').value;
+    dg = scope === 'global' ? -1 : parseInt(scope,10);
+    phrase = scope === 'global' ? ('确定设为全局热备 '+sel.eid+':'+sel.slot)
+                                : ('确定设为阵列'+dg+'的专属热备 '+sel.eid+':'+sel.slot);
+    const typed = ($('#spareConfirm').value||'').trim();
+    if(typed !== phrase){ toast('请手输：'+phrase); return; }
+  }
+  const r = await postJSON('/api/maintenance/spare', {eid:sel.eid, slot:sel.slot, op, dg, confirm:phrase});
+  if(!r.ok){ $('#spareOut').textContent = '失败：'+(r.error||''); toast('失败：'+(r.error||'')); return; }
+  toast(r.message||r.data.message||'完成');
+  await hardRefresh();
+  await openSpare();
 }
 
 // ---------------- 一致性校验 ----------------
@@ -1653,6 +1849,24 @@ function collectSettings(){
 $('#btnSettings').onclick = openSettings;
 $('#btnCreateVd').onclick = vdOpen;
 $('#btnCC').onclick = openCC;
+$('#btnTasks').onclick = openTasks;
+$('#taskClose').onclick = ()=>{ $('#taskModal').classList.remove('on'); $('#mask').classList.remove('on'); };
+$('#taskPrStart').onclick = ()=>taskAction('patrol-start');
+$('#taskPrPause').onclick = ()=>taskAction('patrol-pause');
+$('#taskPrResume').onclick = ()=>taskAction('patrol-resume');
+$('#taskPrStop').onclick = ()=>taskAction('patrol-stop');
+$('#taskRateSet').onclick = ()=>taskAction('set-rebuildrate', {rate: parseInt($('#taskRate').value||'30',10)});
+$('#taskPrDelaySet').onclick = ()=>taskAction('pr-delay', {rate: parseInt($('#taskPrDelay').value||'168',10)});
+$('#taskPrModeAuto').onclick = ()=>taskAction('pr-mode', {mode:'auto'});
+$('#taskPrModeManual').onclick = ()=>taskAction('pr-mode', {mode:'manual'});
+$('#taskPrModeOff').onclick = ()=>taskAction('pr-mode', {mode:'off'});
+$('#btnSpare').onclick = openSpare;
+$('#spareClose').onclick = ()=>{ $('#spareModal').classList.remove('on'); $('#mask').classList.remove('on'); };
+$('#spareGo').onclick = ()=>{ if(spareSel) spareAction(spareSel, 'add'); else toast('先选盘'); };
+$('#spareDry').onclick = async ()=>{ if(!spareSel){ toast('先选盘'); return; } const scope=$('#spareScope').value;
+  const dg = scope==='global'?-1:parseInt(scope,10);
+  const r = await postJSON('/api/maintenance/spare', {eid:spareSel.eid, slot:spareSel.slot, op:'add', dg, confirm:sparePhrase(), dryRun:true});
+  $('#spareOut').textContent = r.ok ? (r.data.message||'预检通过') : ('失败：'+(r.error||'')); };
 $('#delClose').onclick = ()=>{ $('#delModal').classList.remove('on'); $('#mask').classList.remove('on'); };
 $('#delWipe').onchange = ()=>{ $('#delPhrase').textContent = delPhraseText(); };
 $('#delDry').onclick = ()=>delSubmit(true);
@@ -1783,8 +1997,26 @@ loadStatus();
 // 页面可见时按「采样策略」里的页面间隔轮询（默认 60 秒）
 setInterval(()=>{ if(!document.hidden) loadStatus(); }, Math.max(10, (state.pageSec||60))*1000);
 
-/* ===== 赞助作者 ===== */
-/* 赞助作者：内联版。首次打开自动弹一次（localStorage 记住），之后只有点按钮才弹。 */
+/* ===== 赞助作者：每台机器安装后只自动弹一次（服务端标记） ===== */
+(function () {
+  function firstOpen() {
+    var dialog = document.getElementById("sponsorDialog");
+    if (!dialog) return;
+    fetch("/api/sponsor/state").then(function (r) { return r.json(); }).then(function (j) {
+      if (!j || j.shown) return;
+      setTimeout(function () {
+        if (dialog.open) return;
+        if (dialog.showModal) dialog.showModal(); else dialog.setAttribute("open", "");
+        document.body.classList.add("sponsor-open");
+        fetch("/api/sponsor/seen", { method: "POST" }).catch(function () {});
+      }, 1200);
+    }).catch(function () {});
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", firstOpen);
+  else firstOpen();
+})();
+
+/* ===== 赞助作者（静态版交互：按钮/标签/关闭） ===== */
 (function () {
   var dialog = document.getElementById("sponsorDialog");
   if (!dialog) return;
