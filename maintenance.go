@@ -1045,8 +1045,9 @@ func (a *App) handleImportForeign(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Confirm string `json:"confirm"`
-		DryRun  bool   `json:"dryRun"`
+		Confirm     string `json:"confirm"`
+		SecurityKey string `json:"securityKey"`
+		DryRun      bool   `json:"dryRun"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "请求格式错误"})
@@ -1060,7 +1061,7 @@ func (a *App) handleImportForeign(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 120*time.Second)
 	defer cancel()
 	if req.DryRun {
-		out, err := a.cli.run(ctx, "/c0", "/fall", "import", "preview")
+		out, err := a.cli.RunWrite(ctx, "/c0", "/fall", "import", "preview")
 		if err != nil {
 			writeJSON(w, http.StatusBadGateway, map[string]any{"ok": false, "error": err.Error(), "output": string(out)})
 			return
@@ -1069,7 +1070,24 @@ func (a *App) handleImportForeign(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "dryRun": true, "output": string(out), "message": "导入预览完成（未执行）"})
 		return
 	}
-	out, err := a.cli.RunWrite(ctx, "/c0", "/fall", "import")
+	// 没有外部配置就直接说清楚，不去打扰控制器
+	foreignCount := 0
+	if snap, err := a.readySnap(r.Context()); err == nil {
+		for _, pd := range snap.PDs {
+			if pd.Foreign {
+				foreignCount++
+			}
+		}
+	}
+	if foreignCount == 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "当前没有外部配置，不需要导入"})
+		return
+	}
+	args := []string{"/c0", "/fall", "import"}
+	if k := strings.TrimSpace(req.SecurityKey); k != "" {
+		args = append(args, "securityKey="+k)
+	}
+	out, err := a.cli.RunWrite(ctx, args...)
 	if err != nil || !strings.Contains(string(out), "Status = Success") {
 		reason := "导入外部配置失败"
 		txt := string(out)

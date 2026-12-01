@@ -91,6 +91,19 @@ func (s *StorCLI) runRaw(ctx context.Context, args ...string) ([]byte, error) {
 // reVDDelete 只匹配"删除某个虚拟磁盘"这一种形态：c0 v1 delete
 var reVDDelete = regexp.MustCompile(`^\s*c0 v\d+ delete\s*$`)
 
+// 访问策略 / 引导盘
+var (
+	reAccess = regexp.MustCompile(`(?i)^\s*c0 v\d+ set accesspolicy=(RW|RO)\s*$`)
+	reBoot   = regexp.MustCompile(`(?i)^\s*c0 v\d+ set bootdrive=(on|off)\s*$`)
+)
+
+// 电源/电池（只匹配这三种设置）
+var (
+	reSpinup = regexp.MustCompile(`^\s*c0 set spinup(drivecount|delay)=\d+\s*$`)
+	rePDSD   = regexp.MustCompile(`^\s*c0 set pdspindownatshutdown (satahdd|sashdd)=(on|off)( (satahdd|sashdd)=(on|off))?\s*$`)
+	reBBU    = regexp.MustCompile(`^\s*c0 bbu start learn\s*$`)
+)
+
 // 磁盘级重建/回拷（只匹配单盘动作）
 var (
 	rePDRebuild  = regexp.MustCompile(`^\s*c0 e\d+ s\d+ start rebuild\s*$`)
@@ -148,7 +161,9 @@ func normalizeWriteArgs(args []string) string {
 // allowedWrite 判断写命令是否在白名单内。
 func allowedWrite(joined string) bool {
 	if reVDDelete.MatchString(joined) || reVDSetPolicy.MatchString(joined) ||
-		reVDMigrate.MatchString(joined) || rePDRebuild.MatchString(joined) || rePDCopyback.MatchString(joined) {
+		reVDMigrate.MatchString(joined) || rePDRebuild.MatchString(joined) || rePDCopyback.MatchString(joined) ||
+		reSpinup.MatchString(joined) || rePDSD.MatchString(joined) || reBBU.MatchString(joined) ||
+		reAccess.MatchString(joined) || reBoot.MatchString(joined) {
 		return true
 	}
 	for _, v := range writeVerbs {

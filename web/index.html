@@ -513,6 +513,7 @@ body.sponsor-open {
     <div class="head-right">
       <span class="upd" id="upd">—</span>
       <button id="btnSettings">设置<span id="updDot" title=""></span></button>
+      <button id="btnDiag">诊断包</button>
       <button class="primary" id="btnRefresh">刷新</button>
     </div>
   </header>
@@ -538,6 +539,7 @@ body.sponsor-open {
     <div class="sechead">
       <h3>虚拟磁盘</h3><span class="cnt" id="vdCnt"></span>
       <span style="margin-left:auto;display:flex;gap:6px">
+        <button id="btnPower">电源 / 电池…</button>
         <button id="btnReplace">换盘 / 回拷…</button>
         <button id="btnExpand">扩容…</button>
         <button id="btnPolicy">缓存策略…</button>
@@ -632,6 +634,28 @@ body.sponsor-open {
       <button id="delGo" class="danger">确认取消</button>
     </div>
     <div class="res" id="delOut"></div>
+  </div>
+</div>
+<div class="modal" id="powerModal" style="width:min(680px,93vw)">
+  <div class="mh"><h4>电源 / 电池</h4><button class="close" id="powerClose">关闭</button></div>
+  <div class="mb">
+    <div class="grp" style="margin-top:0">上电错峰（避免同时启动把电源拉爆）</div>
+    <div class="fld2">
+      <div class="fld"><label>同时上电盘数</label><input type="number" id="pwCount" min="1" max="32"></div>
+      <div class="fld"><label>每组间隔（秒）</label><input type="number" id="pwDelay" min="0" max="600"></div>
+    </div>
+    <div class="actions"><button id="pwSpinupSave">保存上电错峰</button></div>
+    <div class="grp">关机时停转</div>
+    <div class="fld2">
+      <div class="fld"><label>SATA 硬盘</label><select id="pwSata"><option value="off">不停转</option><option value="on">停转</option></select></div>
+      <div class="fld"><label>SAS 硬盘</label><select id="pwSas"><option value="off">不停转</option><option value="on">停转</option></select></div>
+    </div>
+    <div class="actions"><button id="pwPdSave">保存关机停转</button></div>
+    <div class="grp">电池（BBU）</div>
+    <div id="pwBbu" style="border:1px solid var(--line);border-radius:8px;padding:10px;margin-bottom:8px"></div>
+    <div class="actions"><button id="pwLearn">开始电池学习</button></div>
+    <div class="hint" id="pwHint"></div>
+    <div class="res" id="pwOut"></div>
   </div>
 </div>
 <div class="modal" id="replaceModal" style="width:min(720px,93vw)">
@@ -761,6 +785,7 @@ body.sponsor-open {
       <div id="vdForeignText" style="color:#e3b341"></div>
       <div style="display:flex;gap:8px;margin-top:8px;align-items:center">
         <input id="vdForeignConfirm" type="text" placeholder="确定导入旧阵列" style="flex:1;background:#0d141b;border:1px solid var(--line);color:var(--txt);border-radius:8px;padding:6px 10px">
+        <input id="vdForeignKey" type="text" placeholder="安全密钥（有锁定时填）" style="width:150px;background:#0d141b;border:1px solid var(--line);color:var(--txt);border-radius:8px;padding:6px 10px">
         <button id="vdImport">导入旧阵列（推荐）</button>
         <button id="vdPreview">导入预览</button>
         <button id="vdClear" class="danger" style="display:none">清除外部配置</button>
@@ -1212,7 +1237,13 @@ function openDetail(p){
   }
 
   // 维护操作（写操作，需维护模式）
-  html += '<div class="grp">维护操作'+(maintOn()?'<span class="maint-tag">维护模式已开</span>':'')+'</div>';
+  html += '<div class="grp">SMART 自检</div>'
+    + '<div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 2px">'
+    + '<button id="stShort" '+(maintOn()?'':'disabled')+'>短自检</button>'
+    + '<button id="stLong" '+(maintOn()?'':'disabled')+'>长自检</button>'
+    + '<button id="stAbort" '+(maintOn()?'':'disabled')+'>中止自检</button>'
+    + '<span class="dim" style="align-self:center;font-size:12px">只读检查，短约 1–2 分钟、长数小时</span></div>'
+    + '<div class="grp">维护操作'+(maintOn()?'<span class="maint-tag">维护模式已开</span>':'')+'</div>';
   if(!maintOn()){
     html += '<div class="hint">维护模式未开启：在「设置 → 维护模式」里打开后，才能点灯 / 下线 / 安全移除。</div>';
   }else{
@@ -1360,6 +1391,43 @@ async function delSubmit(dry){
 
 
 
+
+// ---------------- 电源 / 电池 ----------------
+async function openPower(){
+  const r = await fetch('/api/maintenance/power').then(x=>x.json());
+  if(!r.ok){ toast('读取失败：'+(r.error||'')); return; }
+  if(!r.maintenance){ toast('先到「设置 → 维护模式」打开维护模式'); return; }
+  const p = r.power || {};
+  $('#pwCount').value = p.spinupCount || 2;
+  $('#pwDelay').value = p.spinupDelay || 12;
+  $('#pwBbu').innerHTML = p.bbuPresent
+    ? ('<b>'+esc(p.bbuModel)+'</b>　'+esc(p.bbuState)+'　保持 '+esc(p.bbuRetention||'-')+'　'+ (p.bbuTemp||'-') +'°C'
+       + '<div class="dim" style="margin-top:4px">下次自动学习：'+esc(p.bbuNextLearn||'-')+'</div>')
+    : '<span class="dim">没有检测到电池（或电池不可读）</span>';
+  $('#pwHint').textContent = '控制器默认空闲停转时间：' + (p.spinDownMinutes||'-') + ' 分钟（模式 ' + (p.spinDownMode||'-') + '，本 CLI 只能读、不能改这个默认值）';
+  $('#pwOut').textContent='';
+  $('#powerModal').classList.add('on'); $('#mask').classList.add('on');
+}
+async function powerSet(op, body){
+  const phrases = {spinup:'确定把上电错峰设为'+body.count+'块/'+body.delay+'秒'};
+  let phrase;
+  if(op==='spinup') phrase = '确定把上电错峰设为'+body.count+'块/'+body.delay+'秒';
+  else if(op==='pddown') phrase = '确定设置关机停转';
+  else phrase = '确定开始电池学习';
+  const ok = await askConfirm({
+    title: ({spinup:'上电错峰',pddown:'关机停转',learn:'电池学习'})[op],
+    body: op==='learn' ? '会做一次充放电校准，期间写缓存策略可能临时变为写穿，属正常；耗时可能几小时。' : '立即生效。',
+    phrase
+  });
+  if(!ok) return;
+  const payload = Object.assign({op: op==='learn'?'bbu-learn':(op==='spinup'?'set-spinup':'set-pddown'), confirm: phrase}, body);
+  const r = await postJSON('/api/maintenance/power-set', payload);
+  if(!r.ok){ $('#pwOut').textContent = '失败：'+(r.error||''); toast('失败：'+(r.error||'')); return; }
+  toast(r.data.message||'完成');
+  await hardRefresh();
+  await openPower();
+}
+
 // ---------------- 换盘 / 回拷 ----------------
 let replaceData = null;
 function replacePhrase(){
@@ -1478,6 +1546,24 @@ async function expandSubmit(dry){
   if(!dry){ await hardRefresh(); $('#expandModal').classList.remove('on'); $('#mask').classList.remove('on'); }
 }
 
+// ---------------- 访问策略 / 引导盘 ----------------
+async function vdAccess(label, op, value){
+  const vd = parseInt(label.split('/')[1], 10);
+  const phrase = op === 'access'
+    ? ('确定把阵列'+label+(value==='RO'?'设为只读':'设为读写'))
+    : ('确定把阵列'+label+(value==='on'?'设为引导盘':'的引导')) ;
+  const fixPhrase = op === 'boot' ? (value==='on' ? ('确定把阵列'+label+'设为引导盘') : ('确定取消阵列'+label+'的引导')) : phrase;
+  const ok = await askConfirm({title: fixPhrase.replace(/^确定/, ''), body: op==='access'
+      ? (value==='RO' ? '只读后系统无法写入这个阵列（挂载着的卷会变成只读报错），确认没有在用再继续。' : '恢复读写。')
+      : '引导盘只影响 BIOS 从哪块卡上的阵列启动。', phrase: fixPhrase});
+  if(!ok) return;
+  const r = await postJSON('/api/maintenance/vd-access', {vd, op, value, confirm: fixPhrase});
+  if(!r.ok){ toast('失败：'+(r.error||'')); return; }
+  toast(r.message||r.data.message||'完成');
+  await hardRefresh();
+  await openPolicy();
+}
+
 // ---------------- 阵列缓存策略 ----------------
 function sel(id, opts, cur){
   return '<select id="'+id+'">' + opts.map(o=>'<option value="'+o[0]+'"'+(o[0]===cur?' selected':'')+'>'+esc(o[1])+'</option>').join('') + '</select>';
@@ -1497,11 +1583,18 @@ async function openPolicy(){
         + '<div class="fld"><label>读预读</label>'+sel(id+'_r', [['RA','预读 RA'],['NoRA','不预读 NoRA']], v.readCache==='NR'?'NoRA':'RA')+'</div></div>'
         + '<div class="fld2"><div class="fld"><label>IO 策略</label>'+sel(id+'_io', [['Direct','直读 Direct'],['Cached','缓存 Cached']], v.ioPolicy==='C'?'Cached':'Direct')+'</div>'
         + '<div class="fld"><label>盘缓存</label>'+sel(id+'_pd', [['Default','盘默认'],['On','开'],['Off','关']], (v.pdPolicy||'').indexOf('Default')>=0?'Default':((v.pdPolicy||'').indexOf('Off')>=0?'Off':'On'))+'</div></div>'
+        + '<div class="fld2"><div class="fld"><label>访问策略</label>'+sel(id+'_ap', [['RW','读写 RW（默认）'],['RO','只读 RO']], (v.access==='RO'?'RO':'RW'))+'</div>'
+        + '<div class="fld"><label>引导盘</label><div style="display:flex;gap:6px">'
+        + '<button data-vdboot="'+v.dg+'/'+v.vd+'" data-on="on">设为引导</button>'
+        + '<button data-vdboot="'+v.dg+'/'+v.vd+'" data-on="off">取消引导</button></div></div></div>'
         + '<div class="actions"><button data-vdsave="'+v.dg+'/'+v.vd+'" data-id="'+id+'">保存这个阵列的策略</button></div>'
         + '</div>';
     }).join('');
     box.querySelectorAll('button[data-vdsave]').forEach(b=>{
       b.onclick = ()=>savePolicy(b.dataset.vdsave, b.dataset.id);
+    });
+    box.querySelectorAll('button[data-vdboot]').forEach(b=>{
+      b.onclick = ()=>vdAccess(b.dataset.vdboot, 'boot', b.dataset.on);
     });
   }
   $('#policyOut').textContent='';
@@ -1525,7 +1618,13 @@ async function savePolicy(label, id){
   });
   if(!ok) return;
   body.confirm = phrase;
+  const apCur = ($('#'+id+'_ap')||{}).value;
   const r = await postJSON('/api/maintenance/vd-policy-set', body);
+  if(r.ok && apCur){
+    const ap = await postJSON('/api/maintenance/vd-access', {vd: vd, op:'access', value: apCur,
+      confirm: '确定把阵列'+label+(apCur==='RO'?'设为只读':'设为读写')});
+    if(!ap.ok){ toast('访问策略未改成功：'+(ap.error||'')); }
+  }
   if(!r.ok){ $('#policyOut').textContent = '失败：'+(r.error||''); toast('失败：'+(r.error||'')); return; }
   toast(r.data.message||'已调整');
   await hardRefresh();
@@ -1783,7 +1882,7 @@ async function vdForeignAction(kind){
   const typed = ($('#vdForeignConfirm').value||'').trim();
   if(typed !== phrase){ toast('请手输：'+phrase); return; }
   const url = kind === 'import' ? '/api/maintenance/import-foreign' : '/api/maintenance/clear-foreign';
-  const r = await postJSON(url, {confirm: phrase});
+  const r = await postJSON(url, {confirm: phrase, securityKey: ($('#vdForeignKey').value||'').trim()});
   if(!r.ok){ toast((kind==='import'?'导入失败：':'清除失败：')+(r.error||'')); return; }
   toast(r.data.message||'完成');
   $('#vdForeignConfirm').value='';
@@ -1884,6 +1983,17 @@ async function doLocate(p, on){
 
 async function doLocate30(p){
   if(await doLocate(p, true)) setTimeout(()=>doLocate(p, false), 30000);
+}
+
+// SMART 自检
+async function doSelfTest(p, kind, label){
+  const phrase = ('确定'+label+' '+p.eid+':'+p.slot);
+  const ok = await askConfirm({title: 'SMART '+label, body: '对 '+p.eid+':'+p.slot+' 执行'+label+'（只读检查，不影响阵列）。'
+    + (kind==='long' ? '<br><br>长自检可能跑几个小时，期间性能略降。' : ''), phrase});
+  if(!ok) return;
+  const r = await postJSON('/api/maintenance/selftest', {eid:p.eid, slot:p.slot, kind, confirm: phrase});
+  if(!r.ok){ toast('失败：'+(r.error||'')); return; }
+  toast(r.message||r.data.message||'已开始');
 }
 
 // 未配置盘安全移除
@@ -1999,6 +2109,7 @@ async function loadAudit(){
 }
 
 // 交互
+$('#btnDiag').onclick = ()=>{ location.href = '/api/diagnostics'; toast('正在打包诊断材料（配置/状态/事件/日志）'); };
 $('#btnRefresh').onclick = async ()=>{
   const b = $('#btnRefresh'); b.disabled = true; b.textContent = '刷新中…';
   try{
@@ -2088,6 +2199,11 @@ function collectSettings(){
 $('#btnSettings').onclick = openSettings;
 $('#btnCreateVd').onclick = vdOpen;
 $('#btnCC').onclick = openCC;
+$('#btnPower').onclick = openPower;
+$('#powerClose').onclick = ()=>{ $('#powerModal').classList.remove('on'); $('#mask').classList.remove('on'); };
+$('#pwSpinupSave').onclick = ()=>powerSet('spinup', {count: parseInt($('#pwCount').value||'2',10), delay: parseInt($('#pwDelay').value||'12',10)});
+$('#pwPdSave').onclick = ()=>powerSet('pddown', {sata: $('#pwSata').value, sas: $('#pwSas').value});
+$('#pwLearn').onclick = ()=>powerSet('learn', {});
 $('#btnReplace').onclick = openReplace;
 $('#replaceClose').onclick = ()=>{ $('#replaceModal').classList.remove('on'); $('#mask').classList.remove('on'); };
 $('#replaceOp').onchange = replacePreview;

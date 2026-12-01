@@ -535,6 +535,10 @@ func TestWriteWhitelist(t *testing.T) {
 func TestVDSetPolicyWhitelist(t *testing.T) {
 	allow := [][]string{
 		{"/c0/v0", "set", "rdcache=NoRA"},
+		{"/c0/v0", "set", "accesspolicy=RO"},
+		{"/c0/v0", "set", "accesspolicy=RW"},
+		{"/c0/v0", "set", "bootdrive=on"},
+		{"/c0/v0", "set", "bootdrive=off"},
 		{"/c0/v0", "set", "wrcache=WB"},
 		{"/c0/v0", "set", "wrcache=WT", "rdcache=RA", "iopolicy=Direct", "pdcache=Default"},
 	}
@@ -545,8 +549,8 @@ func TestVDSetPolicyWhitelist(t *testing.T) {
 	}
 	deny := [][]string{
 		{"/c0/v0", "set", "name=hack"},
-		{"/c0/v0", "set", "bootdrive=on"},
-		{"/c0/v0", "set", "accesspolicy=RO"},
+		{"/c0/v0", "set", "emulationType=0"},
+		{"/c0/v0", "set", "hidden=on"},
 		{"/c0/v0", "set", "hidden=on"},
 	}
 	for _, a := range deny {
@@ -592,6 +596,32 @@ func TestPDReplaceWhitelist(t *testing.T) {
 		{"/c0/e16/s2", "start", "rebuild", "force"},
 		{"/c0/e16/s2", "start", "copyback"},
 		{"/c0/e16", "start", "rebuild"},
+	}
+	for _, a := range deny {
+		if allowedWrite(normalizeWriteArgs(a)) {
+			t.Fatalf("应拒绝却放行: %v", a)
+		}
+	}
+}
+
+func TestPowerWhitelist(t *testing.T) {
+	allow := [][]string{
+		{"/c0", "set", "spinupdrivecount=3"},
+		{"/c0", "set", "spinupdelay=12"},
+		{"/c0", "set", "pdspindownatshutdown", "satahdd=on", "sashdd=off"},
+		{"/c0", "set", "pdspindownatshutdown", "satahdd=off"},
+		{"/c0/bbu", "start", "learn"},
+	}
+	for _, a := range allow {
+		if !allowedWrite(normalizeWriteArgs(a)) {
+			t.Fatalf("应放行却拒绝: %v", a)
+		}
+	}
+	deny := [][]string{
+		{"/c0", "set", "spinupdrivecount=abc"},
+		{"/c0", "set", "pdspindownatshutdown", "nvmessd=on"},
+		{"/c0/bbu", "stop", "learn"},
+		{"/c0", "set", "power=on"},
 	}
 	for _, a := range deny {
 		if allowedWrite(normalizeWriteArgs(a)) {

@@ -25,6 +25,7 @@ type vdPolicy struct {
 	IOPolicy   string `json:"ioPolicy"`   // C / D
 	PDPolicy   string `json:"pdPolicy"`   // On / Off / Default
 	Strip      string `json:"strip"`      // "64 KB"
+	Access     string `json:"access"`     // RW / RO
 }
 
 // vdPolicyOf 读某个 VD 的策略：概要（Cache 串）来自 show J，细项来自 show all。
@@ -38,6 +39,7 @@ func (a *App) vdPolicyOf(ctx context.Context, v VD) (vdPolicy, bool) {
 					continue
 				}
 				p.Cache = str(m["Cache"])
+				p.Access = str(m["Access"])
 				if n := str(m["Name"]); n != "" {
 					p.Name = n
 				}
