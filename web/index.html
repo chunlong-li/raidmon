@@ -944,6 +944,28 @@ body.sponsor-open {
       </div>
     </div>
 
+    <div class="sect">定时任务</div>
+    <div class="fld2">
+      <div class="fld"><label>每天自动一致性校验</label>
+        <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="setSchedCC"> 启用（需要维护模式开着）</label>
+      </div>
+      <div class="fld"><label>执行时间</label><input type="time" id="setSchedCCAt"></div>
+    </div>
+    <div class="fld2">
+      <div class="fld"><label>每周健康摘要推送</label>
+        <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="setSchedWeek"> 启用（走「告警推送」里配的通道）</label>
+      </div>
+      <div class="fld"><label>星期 / 时间</label>
+        <div style="display:flex;gap:6px">
+          <select id="setSchedWeekDay">
+            <option value="1">周一</option><option value="2">周二</option><option value="3">周三</option>
+            <option value="4">周四</option><option value="5">周五</option><option value="6">周六</option><option value="0">周日</option>
+          </select>
+          <input type="time" id="setSchedWeekAt">
+        </div>
+      </div>
+    </div>
+
     <div class="sect">面板登录</div>
     <div class="fld2">
       <div class="fld"><label>启用登录（HTTP Basic）</label>
@@ -2264,6 +2286,12 @@ function openSettings(){
     $('#updateNotes').classList.remove('on');
     $('#btnApplyUpdate').style.display = 'none';
     $('#setMaint').checked = !!(d.maintenance && d.maintenance.enabled);
+    const sc = d.sched || {};
+    $('#setSchedCC').checked = !!(sc.dailyCC && sc.dailyCC.enabled);
+    $('#setSchedCCAt').value = (sc.dailyCC && sc.dailyCC.at) || '03:30';
+    $('#setSchedWeek').checked = !!(sc.weekly && sc.weekly.enabled);
+    $('#setSchedWeekAt').value = (sc.weekly && sc.weekly.at) || '09:00';
+    $('#setSchedWeekDay').value = String((sc.weekly && sc.weekly.weekday != null) ? sc.weekly.weekday : 1);
     const au = d.auth || {};
     $('#setAuthOn').checked = !!au.enabled;
     $('#setAuthUser').value = au.user || '';
@@ -2301,6 +2329,10 @@ function collectSettings(){
     },
     update: { url: $('#setUpdateUrl').value.trim(), channel: $('#setChannel').value },
     maintenance: { enabled: $('#setMaint').checked },
+    sched: {
+      dailyCC: { enabled: $('#setSchedCC').checked, at: $('#setSchedCCAt').value || '03:30' },
+      weekly: { enabled: $('#setSchedWeek').checked, at: $('#setSchedWeekAt').value || '09:00', weekday: parseInt($('#setSchedWeekDay').value||'1',10) }
+    },
     auth: { enabled: $('#setAuthOn').checked, user: ($('#setAuthUser').value||'').trim() },
     authPassword: $('#setAuthPass').value || '',
     poll: {

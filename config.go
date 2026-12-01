@@ -23,6 +23,19 @@ type MaintenanceConfig struct {
 	Enabled bool `json:"enabled"` // 维护模式：写操作总开关，默认关
 }
 
+// SchedJob 定时任务配置。
+type SchedJob struct {
+	Enabled bool   `json:"enabled"`
+	At      string `json:"at"`      // "HH:MM"
+	Weekday int    `json:"weekday"` // 0=周日 … 6=周六（仅周任务用）
+}
+
+// SchedConfig 定时任务。
+type SchedConfig struct {
+	DailyCC SchedJob `json:"dailyCC"` // 每天自动跑一致性校验
+	Weekly  SchedJob `json:"weekly"`  // 每周推送健康摘要
+}
+
 // AuthConfig 面板登录（HTTP Basic）。默认关闭。
 type AuthConfig struct {
 	Enabled bool   `json:"enabled"`
@@ -45,6 +58,7 @@ type AppConfig struct {
 	Maintenance MaintenanceConfig `json:"maintenance"`
 	Poll        PollConfig        `json:"poll"`
 	Auth        AuthConfig        `json:"auth"`
+	Sched       SchedConfig       `json:"sched"`
 }
 
 // defaultConfig 给所有字段一个可用的默认值。
@@ -60,6 +74,10 @@ func defaultConfig() AppConfig {
 		Update: UpdateConfig{Channel: "stable"},
 		Poll:   PollConfig{PageSeconds: 60, NotifySeconds: 600, HistoryMinutes: 5},
 		Auth:   AuthConfig{},
+		Sched: SchedConfig{
+			DailyCC: SchedJob{Enabled: false, At: "03:30"},
+			Weekly:  SchedJob{Enabled: false, At: "09:00", Weekday: 1},
+		},
 	}
 }
 
@@ -128,6 +146,15 @@ func normalizeConfig(cfg *AppConfig) {
 	}
 	if cfg.Poll.NotifySeconds > 7200 {
 		cfg.Poll.NotifySeconds = 7200
+	}
+	if !validHHMM(cfg.Sched.DailyCC.At) {
+		cfg.Sched.DailyCC.At = "03:30"
+	}
+	if !validHHMM(cfg.Sched.Weekly.At) {
+		cfg.Sched.Weekly.At = "09:00"
+	}
+	if cfg.Sched.Weekly.Weekday < 0 || cfg.Sched.Weekly.Weekday > 6 {
+		cfg.Sched.Weekly.Weekday = 1
 	}
 	if cfg.Poll.HistoryMinutes < 1 {
 		cfg.Poll.HistoryMinutes = 5
@@ -310,4 +337,13 @@ type notifyResult struct {
 	Channel string `json:"channel"`
 	OK      bool   `json:"ok"`
 	Error   string `json:"error,omitempty"`
+}
+
+// validHHMM 校验 "HH:MM"。
+func validHHMM(s string) bool {
+	if len(s) != 5 || s[2] != ':' {
+		return false
+	}
+	h, m := atoi(s[:2]), atoi(s[3:])
+	return h >= 0 && h <= 23 && m >= 0 && m <= 59
 }

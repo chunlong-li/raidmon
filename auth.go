@@ -64,7 +64,7 @@ func (a *App) checkAuth(user, pass string) bool {
 // withAuth 给所有路由加 Basic 认证（未启用时直通）。
 func (a *App) withAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !a.authEnabled() {
+		if !a.authEnabled() || r.URL.Path == "/metrics" {
 			next.ServeHTTP(w, r)
 			return
 		}

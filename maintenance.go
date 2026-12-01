@@ -52,6 +52,9 @@ func (a *App) audit(r *http.Request, action, target string, ok bool, detail stri
 }
 
 func clientIP(r *http.Request) string {
+	if r == nil { // 定时任务等没有请求来源
+		return "local"
+	}
 	if v := firstHeaderValue(r.Header.Get("X-Forwarded-For")); v != "" {
 		return v
 	}

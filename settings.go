@@ -98,6 +98,7 @@ func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 				"maintenance":       cfg.Maintenance,
 				"poll":              cfg.Poll,
 				"auth":              map[string]any{"enabled": cfg.Auth.Enabled && cfg.Auth.User != "", "user": cfg.Auth.User},
+				"sched":             cfg.Sched,
 				"maintenanceOn":     a.maintenanceOn(),
 				"configPath":        a.cfgPath,
 				"version":           Version,
@@ -164,6 +165,7 @@ func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 				"maintenance": in.Maintenance,
 				"poll":        in.Poll,
 				"auth":        map[string]any{"enabled": in.Auth.Enabled, "user": in.Auth.User},
+				"sched":       in.Sched,
 			},
 		})
 	default:

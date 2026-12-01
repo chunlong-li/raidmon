@@ -173,6 +173,7 @@ func main() {
 	app.refresh(ctx) // 启动即采一次，尽早暴露错误
 	go app.loop(ctx)
 	go sm.Loop(ctx, app.currentPDs)
+	go app.LoopSched(ctx)
 	go app.updateWatcher(ctx)
 
 	mux := http.NewServeMux()
@@ -200,6 +201,7 @@ func main() {
 	mux.HandleFunc("/api/maintenance/cc", app.handleCC)
 	mux.HandleFunc("/api/maintenance/selftest", app.handleSelfTest)
 	mux.HandleFunc("/api/maintenance/vd-access", app.handleVDAccess)
+	mux.HandleFunc("/metrics", app.handleMetrics)
 	mux.HandleFunc("/api/history", app.handleHistory)
 	mux.HandleFunc("/api/diagnostics", app.handleDiagnostics)
 	mux.HandleFunc("/api/maintenance/power", app.handlePower)
