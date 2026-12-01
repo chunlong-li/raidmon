@@ -513,6 +513,7 @@ body.sponsor-open {
     <div class="head-right">
       <span class="upd" id="upd">—</span>
       <button id="btnSettings">设置<span id="updDot" title=""></span></button>
+      <button id="btnHelp">术语</button>
       <button id="btnDiag">诊断包</button>
       <button class="primary" id="btnRefresh">刷新</button>
     </div>
@@ -534,6 +535,11 @@ body.sponsor-open {
       <div id="sumCard"><div class="k">读取中…</div></div>
     </div>
   </div>
+
+  <section class="card" style="margin-top:14px">
+    <h3 style="margin:0 0 8px">温度趋势（最近 24 小时）<span class="cnt" id="histSub"></span></h3>
+    <div id="histChart" style="height:180px"><div class="dim">读取中…</div></div>
+  </section>
 
   <section>
     <div class="sechead">
@@ -635,6 +641,10 @@ body.sponsor-open {
     </div>
     <div class="res" id="delOut"></div>
   </div>
+</div>
+<div class="modal" id="helpModal" style="width:min(760px,94vw)">
+  <div class="mh"><h4>术语说明</h4><button class="close" id="helpClose">关闭</button></div>
+  <div class="mb" id="helpBody" style="max-height:70vh;overflow:auto"></div>
 </div>
 <div class="modal" id="powerModal" style="width:min(680px,93vw)">
   <div class="mh"><h4>电源 / 电池</h4><button class="close" id="powerClose">关闭</button></div>
@@ -924,10 +934,26 @@ body.sponsor-open {
         <input type="number" id="setPollPage" min="10" max="3600" step="10">
         <div class="hint">默认 60。页面开着就按这个节奏采集。</div>
       </div>
+      <div class="fld"><label>历史曲线采样间隔（分钟）</label>
+        <input type="number" id="setHistMin" min="1" max="120" step="1">
+        <div class="hint">默认 5。它只能比采集间隔更密、不能更密于采集；没人看又没推送时照样不记（曲线会空档）。</div>
+      </div>
       <div class="fld"><label>无页面但开告警推送时（秒）</label>
         <input type="number" id="setPollNotify" min="30" max="7200" step="30">
         <div class="hint">默认 600（10 分钟）。没开页面又没配任何推送通道时，<b>完全不采集</b>，盘可以休眠。</div>
       </div>
+    </div>
+
+    <div class="sect">面板登录</div>
+    <div class="fld2">
+      <div class="fld"><label>启用登录（HTTP Basic）</label>
+        <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="setAuthOn"> 打开后浏览器会弹出登录框</label>
+      </div>
+      <div class="fld"><label>用户名</label><input type="text" id="setAuthUser" autocomplete="username"></div>
+    </div>
+    <div class="fld"><label>密码（留空=不修改）</label>
+      <input type="password" id="setAuthPass" autocomplete="new-password" placeholder="设置或修改密码">
+      <div class="hint">密码只存加盐哈希，不保存明文；忘记密码可删掉 config.json 里的 auth 段。</div>
     </div>
 
     <div class="sect">维护模式（写操作）</div>
@@ -1033,7 +1059,12 @@ function render(){
       + esc(nz(c.driverName))+' '+esc(nz(c.driverVersion))+'</b>';
   const lastRefresh = new Date(s.generated);
   $('#upd').textContent = '更新于 ' + lastRefresh.toLocaleTimeString('zh-CN',{hour12:false})
-      + (state.server && state.server.cacheTTL ? ' · 每 '+state.server.cacheTTL+' 自动刷新' : '');
+      + (state.server && state.server.pageRefresh ? ' · 每 '+state.server.pageRefresh+' 秒自动刷新' : '');
+  // 采样间隔以服务端配置为准（设置里改了这里会自动跟着变）
+  if(state.server && state.server.pageRefresh && state.pageSec !== state.server.pageRefresh){
+    state.pageSec = state.server.pageRefresh;
+    armStatusTimer();
+  }
   $('#ver').textContent = s.version || '';
   if(state.server){ $('#footCtl').textContent = 'storcli: ' + state.server.storcli;
     $('#footSmart').textContent = state.server.smartOn ? ('SMART: '+state.server.smartDev) : 'SMART: 关闭';
@@ -1391,6 +1422,80 @@ async function delSubmit(dry){
 
 
 
+
+
+// ---------------- 温度趋势 ----------------
+async function loadHistory(){
+  let r;
+  try { r = await fetch('/api/history?hours=24').then(x=>x.json()); } catch(e){ return; }
+  const box = $('#histChart');
+  if(!r.ok || !r.samples || r.samples.length < 2){
+    box.innerHTML = '<div class="dim" style="padding:14px">历史数据还不够（每 5 分钟记一条，通常半小时后就有曲线）</div>';
+    $('#histSub').textContent = '';
+    return;
+  }
+  const ss = r.samples;
+  $('#histSub').textContent = '共 ' + ss.length + ' 个采样点';
+  const W = box.clientWidth || 900, H = 180, padL = 34, padR = 8, padT = 12, padB = 18;
+  const temps = [];
+  ss.forEach(s=>{ if(s.roc) temps.push(s.roc); (s.disks||[]).forEach(d=>{ if(d.temp) temps.push(d.temp); }); });
+  let lo = Math.min(...temps), hi = Math.max(...temps);
+  if(!isFinite(lo)){ lo = 20; hi = 60; }
+  lo = Math.floor((lo-4)/5)*5; hi = Math.ceil((hi+4)/5)*5;
+  if(hi - lo < 10) hi = lo + 10;
+  const t0 = new Date(ss[0].at.replace(' ', 'T')).getTime();
+  const t1 = new Date(ss[ss.length-1].at.replace(' ', 'T')).getTime();
+  const span = Math.max(1, t1 - t0);
+  const X = t => padL + (W-padL-padR) * ((new Date(t.replace(' ','T')).getTime()-t0)/span);
+  const Y = v => padT + (H-padT-padB) * (1 - (v-lo)/(hi-lo));
+  // 相邻点间隔超过 2.5 倍约定间隔就断开，避免把空档画成直线
+  const stepMs = (()=>{ if(ss.length<2) return 0; const a=new Date(ss[0].at.replace(' ','T')).getTime(), b=new Date(ss[1].at.replace(' ','T')).getTime(); return Math.abs(b-a); })();
+  const gapLimit = stepMs ? stepMs*2.5 : Infinity;
+  const path = (pts)=>pts.map((p,i)=>(i?((p.ts - pts[i-1].ts > gapLimit)?'M':'L'):'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)).join(' ');
+  let svg = '<svg width="'+W+'" height="'+H+'" style="display:block">';
+  // 网格与刻度
+  for(let v=lo; v<=hi; v+=Math.round((hi-lo)/4)){
+    const y = Y(v);
+    svg += '<line x1="'+padL+'" y1="'+y+'" x2="'+(W-padR)+'" y2="'+y+'" stroke="rgba(255,255,255,.08)"/>';
+    svg += '<text x="'+(padL-6)+'" y="'+(y+4)+'" fill="#8b98a5" font-size="11" text-anchor="end">'+v+'°</text>';
+  }
+  // 每块盘
+  const slots = [...new Set(ss.flatMap(s=>(s.disks||[]).map(d=>d.slot)))];
+  slots.forEach(slot=>{
+    const pts = ss.filter(s=>(s.disks||[]).some(d=>d.slot===slot && d.temp))
+                  .map(s=>{ const d=s.disks.find(d=>d.slot===slot); const p=[X(s.at), Y(d.temp)]; p.ts=new Date(s.at.replace(' ','T')).getTime(); return p; });
+    if(pts.length>1) svg += '<path d="'+path(pts)+'" fill="none" stroke="rgba(139,152,165,.55)" stroke-width="1"/>';
+  });
+  // ROC
+  const roc = ss.filter(s=>s.roc).map(s=>{ const p=[X(s.at), Y(s.roc)]; p.ts=new Date(s.at.replace(' ','T')).getTime(); return p; });
+  if(roc.length>1) svg += '<path d="'+path(roc)+'" fill="none" stroke="#2f81f7" stroke-width="1.8"/>';
+  // 时间轴
+  svg += '<text x="'+padL+'" y="'+(H-4)+'" fill="#8b98a5" font-size="11">'+esc(ss[0].at.slice(11,16))+'</text>';
+  svg += '<text x="'+(W-padR)+'" y="'+(H-4)+'" fill="#8b98a5" font-size="11" text-anchor="end">'+esc(ss[ss.length-1].at.slice(11,16))+'</text>';
+  svg += '</svg>';
+  box.innerHTML = svg + '<div class="dim" style="font-size:12px;margin-top:4px"><span style="color:#2f81f7">━</span> ROC 温度　<span style="color:#8b98a5">━</span> 各硬盘温度</div>';
+}
+
+// ---------------- 术语说明 ----------------
+const TERMS = [
+  ['未配置(可用) UGood', '盘是好的，但还没加入任何阵列，可以拿来组建阵列或当热备。'],
+  ['外部配置 Foreign', '盘上留着「别的阵列」的元数据（比如从别的卡/机器拆过来的）。可以导入复用，或清除后重建。'],
+  ['降级 Degraded', '阵列里有成员盘掉线/损坏，仍在运行但已无冗余保护，要尽快换盘。'],
+  ['重建 Rebuild', '把新盘的数据从冗余重建出来，后台进行、耗时长，期间性能下降。'],
+  ['巡检 Patrol Read', '控制器定期把所有盘挨着读一遍，提前发现坏道；只读、不比对校验。'],
+  ['一致性校验 CC (Consistency Check)', '读整个阵列并比对冗余数据，发现不一致时用冗余修复；和巡检不同。'],
+  ['初始化 BGI', '新建阵列后在后台把校验块算出来，期间写入较慢，完成后容量才算真正可用。'],
+  ['回拷 Copyback', '把数据从当前盘（如热备）搬回指定槽位的新盘，恢复原有布局。'],
+  ['热备 GHS / DHS', '待命的备用盘；成员盘坏了会自动顶上去重建。GHS 全局可用，DHS 只服务指定阵列。'],
+  ['写回 WB / 写穿 WT', '写回：先写缓存再落盘，快但依赖电池；写穿：直接落盘，慢但更保守。'],
+  ['ROC 温度', '阵列卡主控芯片温度，一般 55–75°C 正常，长期 80°C+ 要注意散热。'],
+  ['SATA CRC 错误', '链路层校验错误累计值，通常是线缆/背板/接触问题，不涨就不用管。'],
+];
+function openHelp(){
+  $('#helpBody').innerHTML = '<div style="display:grid;gap:10px">' + TERMS.map(([k,v])=>
+    '<div><b style="color:#e6edf3">'+esc(k)+'</b><div class="dim" style="margin-top:2px;line-height:1.6">'+esc(v)+'</div></div>').join('') + '</div>';
+  $('#helpModal').classList.add('on'); $('#mask').classList.add('on');
+}
 
 // ---------------- 电源 / 电池 ----------------
 async function openPower(){
@@ -2109,6 +2214,8 @@ async function loadAudit(){
 }
 
 // 交互
+$('#btnHelp').onclick = openHelp;
+$('#helpClose').onclick = ()=>{ $('#helpModal').classList.remove('on'); $('#mask').classList.remove('on'); };
 $('#btnDiag').onclick = ()=>{ location.href = '/api/diagnostics'; toast('正在打包诊断材料（配置/状态/事件/日志）'); };
 $('#btnRefresh').onclick = async ()=>{
   const b = $('#btnRefresh'); b.disabled = true; b.textContent = '刷新中…';
@@ -2157,9 +2264,14 @@ function openSettings(){
     $('#updateNotes').classList.remove('on');
     $('#btnApplyUpdate').style.display = 'none';
     $('#setMaint').checked = !!(d.maintenance && d.maintenance.enabled);
+    const au = d.auth || {};
+    $('#setAuthOn').checked = !!au.enabled;
+    $('#setAuthUser').value = au.user || '';
+    $('#setAuthPass').value = '';
     const pl = d.poll || {};
     $('#setPollPage').value = pl.pageSeconds || 60;
     $('#setPollNotify').value = pl.notifySeconds || 600;
+    $('#setHistMin').value = pl.historyMinutes || 5;
     state.pageSec = pl.pageSeconds || 60;
     $('#settingsModal').classList.add('on'); $('#mask').classList.add('on');
     loadMounts(); loadAudit();
@@ -2189,9 +2301,12 @@ function collectSettings(){
     },
     update: { url: $('#setUpdateUrl').value.trim(), channel: $('#setChannel').value },
     maintenance: { enabled: $('#setMaint').checked },
+    auth: { enabled: $('#setAuthOn').checked, user: ($('#setAuthUser').value||'').trim() },
+    authPassword: $('#setAuthPass').value || '',
     poll: {
       pageSeconds: parseInt($('#setPollPage').value||'60',10),
-      notifySeconds: parseInt($('#setPollNotify').value||'600',10)
+      notifySeconds: parseInt($('#setPollNotify').value||'600',10),
+      historyMinutes: parseInt($('#setHistMin').value||'5',10)
     }
   };
 }
@@ -2364,7 +2479,15 @@ loadStatus();
 })();
 
 // 页面可见时按「采样策略」里的页面间隔轮询（默认 60 秒）
-setInterval(()=>{ if(!document.hidden) loadStatus(); }, Math.max(10, (state.pageSec||60))*1000);
+let statusTimer = null;
+function armStatusTimer(){
+  const sec = Math.max(10, state.pageSec || 60);
+  if(statusTimer) clearInterval(statusTimer);
+  statusTimer = setInterval(()=>{ if(!document.hidden) loadStatus(); }, sec*1000);
+}
+armStatusTimer();
+setTimeout(loadHistory, 2500);
+setInterval(()=>{ if(!document.hidden) loadHistory(); }, 300000);
 
 /* ===== 赞助作者：每台机器安装后只自动弹一次（服务端标记） ===== */
 (function () {

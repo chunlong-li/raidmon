@@ -23,11 +23,20 @@ type MaintenanceConfig struct {
 	Enabled bool `json:"enabled"` // 维护模式：写操作总开关，默认关
 }
 
+// AuthConfig 面板登录（HTTP Basic）。默认关闭。
+type AuthConfig struct {
+	Enabled bool   `json:"enabled"`
+	User    string `json:"user"`
+	Salt    string `json:"salt"`
+	Hash    string `json:"hash"` // sha256(salt+password) 迭代后的十六进制
+}
+
 // PollConfig 采样策略：页面打开时一个间隔，没人看但开了告警推送时另一个间隔；
 // 两者都不满足（没人看、也没开推送）时完全不采集。
 type PollConfig struct {
-	PageSeconds   int `json:"pageSeconds"`   // 页面打开时的刷新间隔（秒，默认 60）
-	NotifySeconds int `json:"notifySeconds"` // 无页面但启用了告警推送时的间隔（秒，默认 600）
+	PageSeconds    int `json:"pageSeconds"`    // 页面打开时的刷新间隔（秒，默认 60）
+	NotifySeconds  int `json:"notifySeconds"`  // 无页面但启用了告警推送时的间隔（秒，默认 600）
+	HistoryMinutes int `json:"historyMinutes"` // 历史曲线采样间隔（分钟，默认 5）
 }
 
 type AppConfig struct {
@@ -35,6 +44,7 @@ type AppConfig struct {
 	Update      UpdateConfig      `json:"update"`
 	Maintenance MaintenanceConfig `json:"maintenance"`
 	Poll        PollConfig        `json:"poll"`
+	Auth        AuthConfig        `json:"auth"`
 }
 
 // defaultConfig 给所有字段一个可用的默认值。
@@ -48,7 +58,8 @@ func defaultConfig() AppConfig {
 			Email:           EmailConf{Port: 465},
 		},
 		Update: UpdateConfig{Channel: "stable"},
-		Poll:   PollConfig{PageSeconds: 60, NotifySeconds: 600},
+		Poll:   PollConfig{PageSeconds: 60, NotifySeconds: 600, HistoryMinutes: 5},
+		Auth:   AuthConfig{},
 	}
 }
 
@@ -117,6 +128,12 @@ func normalizeConfig(cfg *AppConfig) {
 	}
 	if cfg.Poll.NotifySeconds > 7200 {
 		cfg.Poll.NotifySeconds = 7200
+	}
+	if cfg.Poll.HistoryMinutes < 1 {
+		cfg.Poll.HistoryMinutes = 5
+	}
+	if cfg.Poll.HistoryMinutes > 120 {
+		cfg.Poll.HistoryMinutes = 120
 	}
 	if cfg.Notify.MinLevel != "crit" {
 		cfg.Notify.MinLevel = "warn"

@@ -97,6 +97,7 @@ func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 				"update":            cfg.Update,
 				"maintenance":       cfg.Maintenance,
 				"poll":              cfg.Poll,
+				"auth":              map[string]any{"enabled": cfg.Auth.Enabled && cfg.Auth.User != "", "user": cfg.Auth.User},
 				"maintenanceOn":     a.maintenanceOn(),
 				"configPath":        a.cfgPath,
 				"version":           Version,
@@ -105,7 +106,10 @@ func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 			},
 		})
 	case http.MethodPost:
-		var in AppConfig
+		var in struct {
+			AppConfig
+			AuthPassword string `json:"authPassword"`
+		}
 		body, err := readBody(r, 1<<20)
 		if err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
@@ -116,12 +120,32 @@ func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		old := a.config()
-		mergeMasked(&old, &in)
+		mergeMasked(&old, &in.AppConfig)
+		// 登录：密码留空表示沿用旧哈希；启用时必须有用户名和密码（或已有哈希）
+		in.Auth.User = strings.TrimSpace(in.Auth.User)
+		if in.Auth.Enabled {
+			if in.AuthPassword != "" {
+				in.Auth.Salt = newSalt()
+				in.Auth.Hash = hashPassword(in.Auth.Salt, in.AuthPassword)
+			} else if in.Auth.Hash == "" {
+				in.Auth.Salt = old.Auth.Salt
+				in.Auth.Hash = old.Auth.Hash
+			}
+			if in.Auth.User == "" || in.Auth.Hash == "" {
+				writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "启用登录需要填写用户名和密码"})
+				return
+			}
+		} else {
+			in.Auth.Salt = old.Auth.Salt
+			in.Auth.Hash = old.Auth.Hash
+		}
+		in.Auth.Salt = firstNonEmpty(in.Auth.Salt, old.Auth.Salt)
+		in.Auth.Hash = firstNonEmpty(in.Auth.Hash, old.Auth.Hash)
 		if err := in.validate(); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
 			return
 		}
-		if err := a.applyConfig(in); err != nil {
+		if err := a.applyConfig(in.AppConfig); err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": "保存失败：" + err.Error()})
 			return
 		}
@@ -139,6 +163,7 @@ func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 				"update":      in.Update,
 				"maintenance": in.Maintenance,
 				"poll":        in.Poll,
+				"auth":        map[string]any{"enabled": in.Auth.Enabled, "user": in.Auth.User},
 			},
 		})
 	default:
@@ -256,4 +281,14 @@ func (a *App) handleUpdateApply(w http.ResponseWriter, r *http.Request) {
 		logPrintf("更新完成，退出进程等待重启（新版本 %s）", v)
 		os.Exit(0)
 	}()
+}
+
+// firstNonEmpty 返回第一个非空字符串。
+func firstNonEmpty(vals ...string) string {
+	for _, v := range vals {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
 }

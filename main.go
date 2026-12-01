@@ -128,7 +128,7 @@ func main() {
 	}
 
 	app := &App{
-		cli: cli, col: col, sm: sm, ttl: *cacheTTL, auth: *auth,
+		cli: cli, col: col, sm: sm, ttl: *cacheTTL, auth: *auth, hist: newHistoryStore(dataRoot),
 		notify: ntf, dataDir: dataRoot, cfgPath: cfgPath, cfg: cfg, listen: *listen,
 	}
 	app.updater = NewUpdater(Version, dataRoot, app.updateCfg)
@@ -200,6 +200,7 @@ func main() {
 	mux.HandleFunc("/api/maintenance/cc", app.handleCC)
 	mux.HandleFunc("/api/maintenance/selftest", app.handleSelfTest)
 	mux.HandleFunc("/api/maintenance/vd-access", app.handleVDAccess)
+	mux.HandleFunc("/api/history", app.handleHistory)
 	mux.HandleFunc("/api/diagnostics", app.handleDiagnostics)
 	mux.HandleFunc("/api/maintenance/power", app.handlePower)
 	mux.HandleFunc("/api/maintenance/power-set", app.handlePowerSet)
@@ -254,6 +255,8 @@ type App struct {
 	ttl    time.Duration
 	auth   string
 	notify *Notifier
+
+	hist *historyStore
 
 	viewerAt atomic.Int64 // 最近一次有浏览器在读 /api/status 的时间（unix nano）
 
@@ -399,6 +402,8 @@ func (a *App) refresh(ctx context.Context) {
 			snap.Health = evaluateHealth(snap)
 		}
 	}
+	a.hist.maybeAppend(snap, time.Duration(a.config().Poll.HistoryMinutes)*time.Minute)
+
 	if at := a.sm.LastRefresh(); !at.IsZero() {
 		t := at
 		snap.SmartAt = &t
@@ -439,22 +444,6 @@ func (a *App) currentPDs() []PD {
 		return nil
 	}
 	return snap.PDs
-}
-
-func (a *App) withAuth(next http.Handler) http.Handler {
-	if a.auth == "" {
-		return next
-	}
-	user, pass, _ := strings.Cut(a.auth, ":")
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		u, p, ok := r.BasicAuth()
-		if !ok || u != user || p != pass {
-			w.Header().Set("WWW-Authenticate", `Basic realm="raidmon"`)
-			http.Error(w, "未授权", http.StatusUnauthorized)
-			return
-		}
-		next.ServeHTTP(w, r)
-	})
 }
 
 // ---------------------------------------------------------------- HTTP
@@ -511,6 +500,8 @@ func (a *App) handleStatus(w http.ResponseWriter, r *http.Request) {
 			"smartDev":    a.sm.Dev,
 			"smartOn":     a.sm.Enabled,
 			"cacheTTL":    a.ttl.String(),
+			"pageRefresh": a.config().Poll.PageSeconds,
+			"authOn":      a.authEnabled(),
 			"panelUrl":    a.effectivePanelURL(),
 			"panelSrc":    a.panelURLSource(),
 			"notify":      a.notifierPtr().Config().channels(),
